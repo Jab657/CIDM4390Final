@@ -18,7 +18,11 @@ public sealed record PortalRecord(
     DateOnly Date,
     decimal Amount,
     PortalStatus Status,
-    string StatusDetail);
+    string StatusDetail,
+    string? DecisionReason = null,
+    string? ReviewedBy = null,
+    DateTime? ReviewedAt = null,
+    IReadOnlyList<ClaimEvent>? History = null);
 
 public sealed record PortalQuery(
     DateOnly? StartDate = null,

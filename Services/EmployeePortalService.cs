@@ -127,7 +127,7 @@ public sealed class EmployeePortalService
             ClaimStatus.Denied => (
                 PortalStatus.Denied,
                 string.IsNullOrWhiteSpace(claim.DecisionReason) ? "Claim denied" : claim.DecisionReason,
-                claim.SubmittedAt ?? claim.CreatedAt,
+                claim.DeniedAt ?? claim.ReviewedAt ?? claim.SubmittedAt ?? claim.CreatedAt,
                 claim.RequestedAmount),
             _ => (
                 PortalStatus.Pending,
@@ -153,6 +153,12 @@ public sealed class EmployeePortalService
             subtitle = "Tuition Reimbursement";
         }
 
+        var decisionReason = claim.Status switch
+        {
+            ClaimStatus.ReturnedByManager or ClaimStatus.ReturnedByBenefits => claim.ReturnReason,
+            _ => claim.DecisionReason
+        };
+
         return new PortalRecord(
             Id: claim.Id,
             Reference: claim.Reference,
@@ -161,7 +167,11 @@ public sealed class EmployeePortalService
             Date: DateOnly.FromDateTime(dateTime),
             Amount: amount,
             Status: status,
-            StatusDetail: detail);
+            StatusDetail: detail,
+            DecisionReason: decisionReason,
+            ReviewedBy: claim.ReviewedBy,
+            ReviewedAt: claim.ReviewedAt ?? claim.ApprovedAt ?? claim.DeniedAt,
+            History: claim.History.OrderByDescending(e => e.At).ToList());
     }
 
     private static IEnumerable<PortalRecord> ApplySort(

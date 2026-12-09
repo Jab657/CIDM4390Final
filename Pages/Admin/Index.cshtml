@@ -1,5 +1,6 @@
 @page
 @using System.Security.Claims
+@using CIDM4390Final.Models
 @model CIDM4390Final.Pages.AdminPortal.IndexModel
 @{
     ViewData["Title"] = "Admin Portal";
@@ -12,14 +13,23 @@
         <div>
             <span class="portal-eyebrow">Administration</span>
             <h1>Admin Portal</h1>
-            <p class="text-muted mb-1">Hello, @User.Identity?.Name! Overview of employee tuition reimbursement claims.</p>
+            <p class="text-muted mb-1">Hello, @User.Identity?.Name! Review submitted tuition claims and inspect organization-wide claim history.</p>
             <p class="small text-muted mb-0">Your Role: @User.FindFirstValue(ClaimTypes.Role)</p>
         </div>
     </div>
 </section>
 
 <section class="row g-3 mb-4" aria-label="Organization summary metrics">
-    <div class="col-md-4">
+    <div class="col-sm-6 col-lg-3">
+        <div class="card portal-kpi-card h-100">
+            <div class="card-body">
+                <div class="portal-kpi-label">Awaiting Review</div>
+                <div class="portal-kpi-value text-warning-emphasis">@Model.PendingReviewClaims.Count</div>
+                <div class="portal-kpi-note">Submitted claims ready for admin decision</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
         <div class="card portal-kpi-card h-100">
             <div class="card-body">
                 <div class="portal-kpi-label">Total Reimbursed</div>
@@ -28,7 +38,7 @@
             </div>
         </div>
     </div>
-    <div class="col-md-4">
+    <div class="col-sm-6 col-lg-3">
         <div class="card portal-kpi-card h-100">
             <div class="card-body">
                 <div class="portal-kpi-label">In Pipeline</div>
@@ -37,7 +47,7 @@
             </div>
         </div>
     </div>
-    <div class="col-md-4">
+    <div class="col-sm-6 col-lg-3">
         <div class="card portal-kpi-card h-100">
             <div class="card-body">
                 <div class="portal-kpi-label">Total Claims</div>
@@ -48,12 +58,19 @@
     </div>
 </section>
 
-<section class="card portal-panel" aria-label="All employee tuition claims">
-    @if (Model.Claims.Count == 0)
+<section class="card portal-panel mb-4" aria-label="Submitted claims awaiting review">
+    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+        <div>
+            <h2 class="h5 mb-0">Submitted Claims Awaiting Review</h2>
+            <p class="small text-muted mb-0">Open a claim to inspect courses, attachments, and history, then approve, return, or deny it.</p>
+        </div>
+        <span class="badge text-bg-warning">@Model.PendingReviewClaims.Count pending</span>
+    </div>
+    @if (Model.PendingReviewClaims.Count == 0)
     {
-        <div class="card-body portal-empty-state text-center py-5">
-            <h2 class="h5 fw-semibold mb-2">No tuition reimbursement claims recorded</h2>
-            <p class="text-muted mb-0">Claims submitted by employees will appear here.</p>
+        <div class="card-body portal-empty-state text-center py-4">
+            <h3 class="h6 fw-semibold mb-1">No submitted claims awaiting review</h3>
+            <p class="text-muted small mb-0">New submissions from employees will appear here for review.</p>
         </div>
     }
     else
@@ -66,18 +83,21 @@
                         <th scope="col">Employee</th>
                         <th scope="col">Employment</th>
                         <th scope="col">School &amp; Term</th>
+                        <th scope="col">Submitted</th>
                         <th scope="col">Status</th>
-                        <th scope="col" class="text-end">Amount</th>
+                        <th scope="col" class="text-end">Requested</th>
+                        <th scope="col" class="text-end">Action</th>
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var claim in Model.Claims)
+                    @foreach (var claim in Model.PendingReviewClaims)
                     {
-                        var displayAmount = claim.PaidAmount > 0
-                            ? claim.PaidAmount
-                            : (claim.ApprovedAmount ?? claim.RequestedAmount);
                         <tr>
-                            <td class="font-monospace">@claim.Reference</td>
+                            <td class="font-monospace">
+                                <a asp-page="/Admin/Review" asp-route-id="@claim.Id" class="fw-semibold text-decoration-none">
+                                    @claim.Reference
+                                </a>
+                            </td>
                             <td>
                                 <div class="fw-semibold text-dark">@claim.EmployeeName</div>
                                 <div class="small text-muted font-monospace">@claim.EmployeeId</div>
@@ -99,12 +119,235 @@
                                 <div>@(string.IsNullOrWhiteSpace(claim.School) ? "Tuition Claim" : claim.School)</div>
                                 <div class="small text-muted">@claim.AcademicTerm</div>
                             </td>
-                            <td>@CIDM4390Final.Pages.AdminPortal.IndexModel.FormatClaimStatus(claim.Status)</td>
-                            <td class="text-end fw-semibold text-nowrap">@displayAmount.ToString("C")</td>
+                            <td class="text-nowrap small text-muted">
+                                @((claim.SubmittedAt ?? claim.CreatedAt).ToString("MMM d, yyyy"))
+                            </td>
+                            <td>
+                                <span class="@claim.Status.ToBadgeClass()">@claim.Status.ToDisplayLabel()</span>
+                            </td>
+                            <td class="text-end fw-semibold text-nowrap">@claim.RequestedAmount.ToString("C")</td>
+                            <td class="text-end text-nowrap">
+                                <a asp-page="/Admin/Review" asp-route-id="@claim.Id" class="btn btn-primary btn-sm">
+                                    Review
+                                </a>
+                            </td>
                         </tr>
                     }
                 </tbody>
             </table>
         </div>
     }
+</section>
+
+<section class="card portal-panel" aria-label="All claims history">
+    <div class="card-header bg-white py-3">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
+            <div>
+                <h2 class="h5 mb-0">All Claims History</h2>
+                <p class="small text-muted mb-0">Complete record of all claims, their current outcomes, and organization-wide status changes.</p>
+            </div>
+            <span class="small text-muted">
+                Showing @Model.FilteredClaims.Count of @Model.Claims.Count claims
+            </span>
+        </div>
+
+        <form method="get" class="row g-2 align-items-end mb-3">
+            <div class="col-md-5">
+                <label asp-for="Search" class="form-label small fw-semibold mb-1">Search</label>
+                <input asp-for="Search" class="form-control form-control-sm" placeholder="Reference, employee, ID, school, or term" />
+            </div>
+            <div class="col-md-4">
+                <label asp-for="StatusFilter" class="form-label small fw-semibold mb-1">Status</label>
+                <select asp-for="StatusFilter" class="form-select form-select-sm">
+                    <option value="">All Statuses</option>
+                    @foreach (var status in Enum.GetValues<ClaimStatus>())
+                    {
+                        <option value="@status">@status.ToDisplayLabel()</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-outline-primary btn-sm">Filter</button>
+                @if (Model.HasActiveHistoryFilters)
+                {
+                    <a asp-page="/Admin/Index" class="btn btn-outline-secondary btn-sm">Clear</a>
+                }
+            </div>
+        </form>
+
+        <ul class="nav nav-tabs card-header-tabs" id="adminHistoryTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="claims-tab" data-bs-toggle="tab" data-bs-target="#claims-pane" type="button" role="tab" aria-controls="claims-pane" aria-selected="true">
+                    All Claims (@Model.FilteredClaims.Count)
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="activity-tab" data-bs-toggle="tab" data-bs-target="#activity-pane" type="button" role="tab" aria-controls="activity-pane" aria-selected="false">
+                    Activity Log (@Model.ActivityLog.Count)
+                </button>
+            </li>
+        </ul>
+    </div>
+
+    <div class="tab-content">
+        <div class="tab-pane fade show active" id="claims-pane" role="tabpanel" aria-labelledby="claims-tab">
+            @if (Model.FilteredClaims.Count == 0)
+            {
+                <div class="card-body portal-empty-state text-center py-5">
+                    <h3 class="h6 fw-semibold mb-1">No matching claims found</h3>
+                    <p class="text-muted small mb-0">Try clearing or adjusting your search and status filters.</p>
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 portal-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Reference</th>
+                                <th scope="col">Employee</th>
+                                <th scope="col">School &amp; Term</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Last Action</th>
+                                <th scope="col" class="text-end">Amount</th>
+                                <th scope="col" class="text-end">Details</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var claim in Model.FilteredClaims)
+                            {
+                                var displayAmount = claim.PaidAmount > 0
+                                    ? claim.PaidAmount
+                                    : (claim.ApprovedAmount ?? claim.RequestedAmount);
+                                var latestEvent = claim.History.OrderByDescending(e => e.At).FirstOrDefault();
+                                <tr>
+                                    <td class="font-monospace">
+                                        <a asp-page="/Admin/Review" asp-route-id="@claim.Id" class="fw-semibold text-decoration-none">
+                                            @claim.Reference
+                                        </a>
+                                    </td>
+                                    <td>
+                                        <div class="fw-semibold text-dark">@claim.EmployeeName</div>
+                                        <div class="small text-muted font-monospace">@claim.EmployeeId</div>
+                                        <div class="small text-muted">
+                                            @(string.IsNullOrWhiteSpace(claim.Department) ? "No department" : claim.Department)
+                                        </div>
+                                        @if (!string.IsNullOrWhiteSpace(claim.ManagerName))
+                                        {
+                                            <div class="small text-muted">Manager: @claim.ManagerName</div>
+                                        }
+                                        <div class="small text-muted">
+                                            @(claim.HireDate is { } historyHireDate ? $"Hired {historyHireDate:yyyy-MM-dd}" : "Hire date not recorded")
+                                        </div>
+                                        <div class="small text-muted">
+                                            @(claim.EmployeeIsFullTime ? "Full-time" : "Part-time"), @(claim.EmployeeIsActive ? "Active" : "Inactive")
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div>@(string.IsNullOrWhiteSpace(claim.School) ? "Tuition Claim" : claim.School)</div>
+                                        <div class="small text-muted">@claim.AcademicTerm</div>
+                                    </td>
+                                    <td>
+                                        <span class="@claim.Status.ToBadgeClass()">@claim.Status.ToDisplayLabel()</span>
+                                        @if (!string.IsNullOrWhiteSpace(claim.DecisionReason))
+                                        {
+                                            <div class="small text-muted mt-1 text-truncate" style="max-width: 16rem;" title="@claim.DecisionReason">
+                                                @claim.DecisionReason
+                                            </div>
+                                        }
+                                        else if (!string.IsNullOrWhiteSpace(claim.ReturnReason))
+                                        {
+                                            <div class="small text-muted mt-1 text-truncate" style="max-width: 16rem;" title="@claim.ReturnReason">
+                                                @claim.ReturnReason
+                                            </div>
+                                        }
+                                    </td>
+                                    <td class="small">
+                                        @if (latestEvent is not null)
+                                        {
+                                            <div class="fw-semibold">@latestEvent.Action</div>
+                                            <div class="text-muted">@latestEvent.Actor &middot; @latestEvent.At.ToString("MMM d, yyyy")</div>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">Created @claim.CreatedAt.ToString("MMM d, yyyy")</span>
+                                        }
+                                    </td>
+                                    <td class="text-end fw-semibold text-nowrap">@displayAmount.ToString("C")</td>
+                                    <td class="text-end text-nowrap">
+                                        <a asp-page="/Admin/Review" asp-route-id="@claim.Id" class="btn btn-outline-secondary btn-sm">
+                                            View
+                                        </a>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+
+        <div class="tab-pane fade" id="activity-pane" role="tabpanel" aria-labelledby="activity-tab">
+            @if (Model.ActivityLog.Count == 0)
+            {
+                <div class="card-body portal-empty-state text-center py-5">
+                    <h3 class="h6 fw-semibold mb-1">No activity events recorded</h3>
+                    <p class="text-muted small mb-0">Actions taken on claims will appear here chronologically.</p>
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 portal-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">When</th>
+                                <th scope="col">Claim</th>
+                                <th scope="col">Employee</th>
+                                <th scope="col">Action &amp; Status Change</th>
+                                <th scope="col">Actor</th>
+                                <th scope="col">Comment / Reason</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var entry in Model.ActivityLog)
+                            {
+                                <tr>
+                                    <td class="text-nowrap small text-muted">@entry.At.ToString("MMM d, yyyy h:mm tt 'UTC'")</td>
+                                    <td class="font-monospace">
+                                        <a asp-page="/Admin/Review" asp-route-id="@entry.ClaimId" class="fw-semibold text-decoration-none">
+                                            @entry.Reference
+                                        </a>
+                                    </td>
+                                    <td>
+                                        <div class="fw-semibold">@entry.EmployeeName</div>
+                                        <div class="small text-muted font-monospace">@entry.EmployeeId</div>
+                                    </td>
+                                    <td>
+                                        <div class="fw-semibold">@entry.Action</div>
+                                        @if (entry.FromStatus.HasValue || entry.ToStatus.HasValue)
+                                        {
+                                            <div class="small mt-1">
+                                                @if (entry.FromStatus.HasValue)
+                                                {
+                                                    <span class="@entry.FromStatus.Value.ToBadgeClass()">@entry.FromStatus.Value.ToDisplayLabel()</span>
+                                                    <span class="mx-1 text-muted">&rarr;</span>
+                                                }
+                                                @if (entry.ToStatus.HasValue)
+                                                {
+                                                    <span class="@entry.ToStatus.Value.ToBadgeClass()">@entry.ToStatus.Value.ToDisplayLabel()</span>
+                                                }
+                                            </div>
+                                        }
+                                    </td>
+                                    <td class="small">@entry.Actor</td>
+                                    <td class="small text-muted">@(string.IsNullOrWhiteSpace(entry.Reason) ? "—" : entry.Reason)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
 </section>

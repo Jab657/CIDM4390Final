@@ -26,14 +26,26 @@ public sealed class TuitionClaimStore
 
     /// <summary>Configuration key for the folder holding the claims file and stored documents.</summary>
     public const string DataFolderSetting = "ClaimStore:DataFolder";
+    public const string DataDirectorySetting = "TuitionClaims:DataDirectory";
 
-    public TuitionClaimStore(IConfiguration configuration, IWebHostEnvironment environment, TimeProvider clock)
+    public TuitionClaimStore(
+        IWebHostEnvironment environment,
+        IConfiguration? configuration = null,
+        TimeProvider? clock = null)
     {
-        _clock = clock;
-        // A relative setting is relative to the app's content root, like the default.
-        var dataDirectory = Path.Combine(
-            environment.ContentRootPath,
-            configuration[DataFolderSetting] is { Length: > 0 } configured ? configured : "App_Data");
+        _clock = clock ?? TimeProvider.System;
+        var configuredDirectory = configuration?[DataFolderSetting];
+        if (string.IsNullOrWhiteSpace(configuredDirectory))
+        {
+            configuredDirectory = configuration?[DataDirectorySetting];
+        }
+
+        var dataDirectory = string.IsNullOrWhiteSpace(configuredDirectory)
+            ? Path.Combine(environment.ContentRootPath, "App_Data")
+            : Path.IsPathRooted(configuredDirectory)
+                ? configuredDirectory
+                : Path.Combine(environment.ContentRootPath, configuredDirectory);
+
         _dataPath = Path.Combine(dataDirectory, "claims.json");
         _documentPath = Path.Combine(dataDirectory, "documents");
     }
@@ -112,6 +124,7 @@ public sealed class TuitionClaimStore
         {
             var isNew = string.IsNullOrWhiteSpace(input.Id);
             TuitionClaim claim;
+            ClaimStatus? previousStatus = null;
             if (isNew)
             {
                 claim = input;
@@ -130,6 +143,7 @@ public sealed class TuitionClaimStore
             else
             {
                 claim = Find(input.Id);
+                previousStatus = claim.Status;
                 if (claim.Status is not (ClaimStatus.Draft or ClaimStatus.ReturnedByManager or ClaimStatus.ReturnedByBenefits))
                 {
                     throw new InvalidOperationException("Only a draft or returned claim can be edited.");
@@ -148,7 +162,7 @@ public sealed class TuitionClaimStore
                 claim.Courses = input.Courses;
             }
 
-            AddEvent(claim, actor, isNew ? "Saved draft" : "Updated draft");
+            AddEvent(claim, actor, isNew ? "Saved draft" : "Updated draft", fromStatus: previousStatus, toStatus: claim.Status);
             await SaveAsync();
             return Clone(claim);
         }
@@ -216,7 +230,7 @@ public sealed class TuitionClaimStore
                 StorageName = storedName
             };
             claim.Documents.Add(document);
-            AddEvent(claim, actor, $"Added {kind.ToLowerInvariant()} evidence");
+            AddEvent(claim, actor, $"Added {kind.ToLowerInvariant()} evidence", fromStatus: claim.Status, toStatus: claim.Status);
             await SaveAsync();
             return document;
         }
@@ -371,7 +385,7 @@ public sealed class TuitionClaimStore
             claim.PaymentEvidenceVerified = false;
             claim.CompletionEvidenceVerified = false;
             claim.RequiresManagerReview = false;
-            AddEvent(claim, actor, "Submitted claim");
+            AddEvent(claim, actor, "Submitted claim", fromStatus: previousStatus, toStatus: claim.Status);
             await SaveAsync();
             return Clone(claim);
         }
@@ -397,25 +411,34 @@ public sealed class TuitionClaimStore
                 throw new InvalidOperationException("Provide a reason for returning or declining a claim.");
             }
 
+            var now = UtcNow;
+            var previousStatus = claim.Status;
             if (action == "endorse")
             {
                 claim.Status = ClaimStatus.AwaitingBenefits;
                 claim.ActionNeeded = "HR Benefits review";
-                AddEvent(claim, actor, "Endorsed educational purpose", reason);
+                claim.ReviewedBy = actor;
+                claim.ReviewedAt = now;
+                AddEvent(claim, actor, "Endorsed educational purpose", reason, previousStatus, claim.Status);
             }
             else if (action == "return")
             {
                 claim.Status = ClaimStatus.ReturnedByManager;
                 claim.ReturnReason = reason.Trim();
                 claim.ActionNeeded = "Employee correction";
-                AddEvent(claim, actor, "Returned for correction", reason.Trim());
+                claim.ReviewedBy = actor;
+                claim.ReviewedAt = now;
+                AddEvent(claim, actor, "Returned for correction", reason.Trim(), previousStatus, claim.Status);
             }
             else if (action == "decline")
             {
                 claim.Status = ClaimStatus.Denied;
                 claim.DecisionReason = reason.Trim();
                 claim.ActionNeeded = null;
-                AddEvent(claim, actor, "Declined claim", reason.Trim());
+                claim.DeniedAt = now;
+                claim.ReviewedBy = actor;
+                claim.ReviewedAt = now;
+                AddEvent(claim, actor, "Declined claim", reason.Trim(), previousStatus, claim.Status);
             }
             else
             {
@@ -454,6 +477,8 @@ public sealed class TuitionClaimStore
                 throw new InvalidOperationException("Provide a reason for returning or denying a claim.");
             }
 
+            var now = UtcNow;
+            var previousStatus = claim.Status;
             if (action == "return")
             {
                 claim.PaymentEvidenceVerified = paymentVerified;
@@ -461,7 +486,9 @@ public sealed class TuitionClaimStore
                 claim.Status = ClaimStatus.ReturnedByBenefits;
                 claim.ReturnReason = reason.Trim();
                 claim.ActionNeeded = "Employee correction";
-                AddEvent(claim, actor, "Returned for correction", reason.Trim());
+                claim.ReviewedBy = actor;
+                claim.ReviewedAt = now;
+                AddEvent(claim, actor, "Returned for correction", reason.Trim(), previousStatus, claim.Status);
             }
             else if (action == "deny")
             {
@@ -470,7 +497,10 @@ public sealed class TuitionClaimStore
                 claim.Status = ClaimStatus.Denied;
                 claim.DecisionReason = reason.Trim();
                 claim.ActionNeeded = null;
-                AddEvent(claim, actor, "Denied claim", reason.Trim());
+                claim.DeniedAt = now;
+                claim.ReviewedBy = actor;
+                claim.ReviewedAt = now;
+                AddEvent(claim, actor, "Denied claim", reason.Trim(), previousStatus, claim.Status);
             }
             else if (action == "approve")
             {
@@ -479,54 +509,151 @@ public sealed class TuitionClaimStore
                     throw new InvalidOperationException("Verify proof of payment and passing-grade evidence before approving.");
                 }
 
-                if (verifiedCosts is null || verifiedCosts.Length != claim.Courses.Count)
+                if (verifiedCosts is null)
                 {
                     throw new InvalidOperationException("Enter a verified eligible amount for every course before approving.");
                 }
 
-                for (var index = 0; index < claim.Courses.Count; index++)
-                {
-                    var course = claim.Courses[index];
-                    var verifiedCost = verifiedCosts[index];
-                    if (verifiedCost < 0 || verifiedCost > course.CalculatedEligibleAmount ||
-                        (!course.HasQualifyingGrade && verifiedCost != 0))
-                    {
-                        throw new InvalidOperationException($"The verified amount for {course.Title} must be between $0 and its eligible cost, and must be $0 when the grade does not qualify.");
-                    }
-                }
-
-                for (var index = 0; index < claim.Courses.Count; index++)
-                {
-                    claim.Courses[index].VerifiedEligibleAmount = verifiedCosts[index];
-                }
+                ValidateAndApplyVerifiedCosts(claim, verifiedCosts);
 
                 var estimate = CalculateEstimate(claim);
                 claim.PaymentEvidenceVerified = paymentVerified;
                 claim.CompletionEvidenceVerified = completionVerified;
+                claim.ReviewedBy = actor;
+                claim.ReviewedAt = now;
                 if (estimate.PotentialApproval <= 0)
                 {
                     claim.Status = ClaimStatus.Denied;
+                    claim.DeniedAt = now;
                     claim.DecisionReason = string.IsNullOrWhiteSpace(reason)
                         ? estimate.EligibleAmount <= 0
                             ? "No eligible costs remain after course and evidence review."
                             : "No unused term or annual benefit allowance remains."
                         : reason.Trim();
                     claim.ActionNeeded = null;
-                    AddEvent(claim, actor, "Denied claim", claim.DecisionReason);
+                    AddEvent(claim, actor, "Denied claim", claim.DecisionReason, previousStatus, claim.Status);
                 }
                 else
                 {
                     claim.Status = ClaimStatus.ApprovedAwaitingPayment;
                     claim.ApprovedAmount = estimate.PotentialApproval;
-                    claim.ApprovedAt = UtcNow;
+                    claim.ApprovedAt = now;
                     claim.ActionNeeded = "Payroll payment confirmation";
                     claim.DecisionReason = BuildApprovalReason(claim, estimate, reason);
-                    AddEvent(claim, actor, "Approved claim", claim.DecisionReason);
+                    AddEvent(claim, actor, "Approved claim", claim.DecisionReason, previousStatus, claim.Status);
                 }
             }
             else
             {
                 throw new InvalidOperationException("Choose approve, return, or deny.");
+            }
+
+            await SaveAsync();
+            return Clone(claim);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<TuitionClaim> ReviewByAdminAsync(
+        string id,
+        string action,
+        bool? paymentVerified,
+        bool? completionVerified,
+        decimal[]? verifiedCosts,
+        string? reason,
+        string actor)
+    {
+        var resolvedActor = string.IsNullOrWhiteSpace(actor) ? "Admin" : actor.Trim();
+        var normalizedAction = action?.Trim().ToLowerInvariant() ?? "";
+
+        await _gate.WaitAsync();
+        try
+        {
+            var claim = Find(id);
+            if (!claim.IsAwaitingReview)
+            {
+                throw new InvalidOperationException("Only submitted claims awaiting review can be approved, denied, or returned.");
+            }
+
+            if (normalizedAction is "return" or "deny" && string.IsNullOrWhiteSpace(reason))
+            {
+                throw new InvalidOperationException(
+                    normalizedAction == "deny"
+                        ? "A denial reason is required."
+                        : "Provide a reason for returning a claim for correction.");
+            }
+
+            var now = UtcNow;
+            var previousStatus = claim.Status;
+
+            if (paymentVerified.HasValue)
+            {
+                claim.PaymentEvidenceVerified = paymentVerified.Value;
+            }
+
+            if (completionVerified.HasValue)
+            {
+                claim.CompletionEvidenceVerified = completionVerified.Value;
+            }
+
+            if (normalizedAction == "deny")
+            {
+                var trimmedReason = reason!.Trim();
+                claim.Status = ClaimStatus.Denied;
+                claim.DecisionReason = trimmedReason;
+                claim.ReturnReason = null;
+                claim.ActionNeeded = null;
+                claim.DeniedAt = now;
+                claim.ReviewedBy = resolvedActor;
+                claim.ReviewedAt = now;
+                AddEvent(claim, resolvedActor, "Denied claim", trimmedReason, previousStatus, claim.Status);
+            }
+            else if (normalizedAction == "return")
+            {
+                var trimmedReason = reason!.Trim();
+                claim.Status = previousStatus == ClaimStatus.SubmittedToManager
+                    ? ClaimStatus.ReturnedByManager
+                    : ClaimStatus.ReturnedByBenefits;
+                claim.ReturnReason = trimmedReason;
+                claim.DecisionReason = null;
+                claim.ActionNeeded = "Employee correction";
+                claim.ReviewedBy = resolvedActor;
+                claim.ReviewedAt = now;
+                AddEvent(claim, resolvedActor, "Returned for correction", trimmedReason, previousStatus, claim.Status);
+            }
+            else if (normalizedAction == "approve")
+            {
+                if (verifiedCosts is not null)
+                {
+                    ValidateAndApplyVerifiedCosts(claim, verifiedCosts);
+                }
+
+                var estimate = CalculateEstimate(claim);
+                if (estimate.PotentialApproval <= 0)
+                {
+                    throw new InvalidOperationException(
+                        estimate.EligibleAmount <= 0
+                            ? "This claim has $0.00 in eligible costs and cannot be approved. Deny or return it instead."
+                            : "No unused term or annual benefit allowance remains for this employee. Deny or return the claim instead.");
+                }
+
+                claim.Status = ClaimStatus.ApprovedAwaitingPayment;
+                claim.ApprovedAmount = estimate.PotentialApproval;
+                claim.ApprovedAt = now;
+                claim.DeniedAt = null;
+                claim.ReturnReason = null;
+                claim.ActionNeeded = "Payroll payment confirmation";
+                claim.DecisionReason = BuildApprovalReason(claim, estimate, reason ?? "");
+                claim.ReviewedBy = resolvedActor;
+                claim.ReviewedAt = now;
+                AddEvent(claim, resolvedActor, "Approved claim", claim.DecisionReason, previousStatus, claim.Status);
+            }
+            else
+            {
+                throw new InvalidOperationException("Choose approve, deny, or return.");
             }
 
             await SaveAsync();
@@ -567,19 +694,20 @@ public sealed class TuitionClaimStore
                     throw new InvalidOperationException("Enter the payment date and payroll reference.");
                 }
 
+                var previousStatus = claim.Status;
                 claim.PaidAmount = amount;
                 claim.PaidAt = paymentDate.Value.ToDateTime(TimeOnly.MinValue);
                 claim.PaymentReference = reference.Trim();
                 claim.PaymentIssue = null;
                 claim.Status = ClaimStatus.Paid;
                 claim.ActionNeeded = null;
-                AddEvent(claim, actor, "Confirmed payment", $"${amount:N2} on {paymentDate:yyyy-MM-dd}; reference {reference.Trim()}");
+                AddEvent(claim, actor, "Confirmed payment", $"${amount:N2} on {paymentDate:yyyy-MM-dd}; reference {reference.Trim()}", previousStatus, claim.Status);
             }
             else
             {
                 claim.PaymentIssue = issue.Trim();
                 claim.ActionNeeded = "Payroll follow-up";
-                AddEvent(claim, actor, "Payment issue recorded", issue.Trim());
+                AddEvent(claim, actor, "Payment issue recorded", issue.Trim(), claim.Status, claim.Status);
             }
 
             await SaveAsync();
@@ -688,12 +816,44 @@ public sealed class TuitionClaimStore
 
     private DateTime UtcNow => _clock.GetUtcNow().UtcDateTime;
 
-    private void AddEvent(TuitionClaim claim, string actor, string action, string? reason = null) =>
+    private static void ValidateAndApplyVerifiedCosts(TuitionClaim claim, decimal[] verifiedCosts)
+    {
+        if (verifiedCosts.Length != claim.Courses.Count)
+        {
+            throw new InvalidOperationException("Enter a verified eligible amount for every course before approving.");
+        }
+
+        for (var index = 0; index < claim.Courses.Count; index++)
+        {
+            var course = claim.Courses[index];
+            var verifiedCost = verifiedCosts[index];
+            if (verifiedCost < 0 || verifiedCost > course.CalculatedEligibleAmount ||
+                (!course.HasQualifyingGrade && verifiedCost != 0))
+            {
+                throw new InvalidOperationException($"The verified amount for {course.Title} must be between $0 and its eligible cost, and must be $0 when the grade does not qualify.");
+            }
+        }
+
+        for (var index = 0; index < claim.Courses.Count; index++)
+        {
+            claim.Courses[index].VerifiedEligibleAmount = verifiedCosts[index];
+        }
+    }
+
+    private void AddEvent(
+        TuitionClaim claim,
+        string actor,
+        string action,
+        string? reason = null,
+        ClaimStatus? fromStatus = null,
+        ClaimStatus? toStatus = null) =>
         claim.History.Add(new ClaimEvent
         {
             At = UtcNow,
             Actor = actor,
             Action = action,
+            FromStatus = fromStatus,
+            ToStatus = toStatus,
             Reason = reason
         });
 
