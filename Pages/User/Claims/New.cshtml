@@ -33,67 +33,7 @@ else
         <div class="card-body">
             <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
 
-            <h2 class="h5 fw-semibold">Term</h2>
-            <div class="row g-3 mb-4">
-                <div class="col-md-6">
-                    <label asp-for="Input.Institution" class="form-label"></label>
-                    <input asp-for="Input.Institution" class="form-control" />
-                    <span asp-validation-for="Input.Institution" class="text-danger small"></span>
-                </div>
-                <div class="col-md-6">
-                    <label asp-for="Input.TermName" class="form-label"></label>
-                    <input asp-for="Input.TermName" class="form-control" placeholder="Fall 2026" />
-                    <span asp-validation-for="Input.TermName" class="text-danger small"></span>
-                </div>
-                <div class="col-md-6">
-                    <label asp-for="Input.TermStart" class="form-label"></label>
-                    <input asp-for="Input.TermStart" class="form-control" />
-                    <span asp-validation-for="Input.TermStart" class="text-danger small"></span>
-                </div>
-                <div class="col-md-6">
-                    <label asp-for="Input.TermEnd" class="form-label"></label>
-                    <input asp-for="Input.TermEnd" class="form-control" />
-                    <span asp-validation-for="Input.TermEnd" class="text-danger small"></span>
-                </div>
-                <div class="col-12">
-                    <label asp-for="Input.WorkPurpose" class="form-label"></label>
-                    <textarea asp-for="Input.WorkPurpose" class="form-control" rows="3"></textarea>
-                    <span asp-validation-for="Input.WorkPurpose" class="text-danger small"></span>
-                </div>
-            </div>
-
-            <h2 class="h5 fw-semibold">Courses</h2>
-            @for (var i = 0; i < Model.Input.Courses.Count; i++)
-            {
-                <fieldset class="row g-3 mb-3 border rounded p-2 mx-0">
-                    <legend class="small fw-semibold w-auto px-1 mb-0">Course @(i + 1)</legend>
-                    <div class="col-md-3">
-                        <label asp-for="Input.Courses[i].CourseCode" class="form-label"></label>
-                        <input asp-for="Input.Courses[i].CourseCode" class="form-control" placeholder="Optional" />
-                        <span asp-validation-for="Input.Courses[i].CourseCode" class="text-danger small"></span>
-                    </div>
-                    <div class="col-md-9">
-                        <label asp-for="Input.Courses[i].CourseName" class="form-label"></label>
-                        <input asp-for="Input.Courses[i].CourseName" class="form-control" />
-                        <span asp-validation-for="Input.Courses[i].CourseName" class="text-danger small"></span>
-                    </div>
-                    <div class="col-md-4">
-                        <label asp-for="Input.Courses[i].TuitionPaid" class="form-label"></label>
-                        <input asp-for="Input.Courses[i].TuitionPaid" class="form-control" step="0.01" />
-                        <span asp-validation-for="Input.Courses[i].TuitionPaid" class="text-danger small"></span>
-                    </div>
-                    <div class="col-md-4">
-                        <label asp-for="Input.Courses[i].MandatoryFees" class="form-label"></label>
-                        <input asp-for="Input.Courses[i].MandatoryFees" class="form-control" step="0.01" />
-                        <span asp-validation-for="Input.Courses[i].MandatoryFees" class="text-danger small"></span>
-                    </div>
-                    <div class="col-md-4">
-                        <label asp-for="Input.Courses[i].ScholarshipsAndDiscounts" class="form-label"></label>
-                        <input asp-for="Input.Courses[i].ScholarshipsAndDiscounts" class="form-control" step="0.01" />
-                        <span asp-validation-for="Input.Courses[i].ScholarshipsAndDiscounts" class="text-danger small"></span>
-                    </div>
-                </fieldset>
-            }
+            <partial name="_ClaimFields" for="Input" />
 
             <div class="d-flex flex-wrap gap-2 pt-2">
                 <button type="submit" name="action" value="save" class="btn btn-primary">Save draft</button>

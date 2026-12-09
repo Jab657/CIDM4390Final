@@ -197,7 +197,14 @@ else
                         {
                             <tr>
                                 <td>
-                                    <div class="fw-semibold text-dark">@record.Title</div>
+                                    @if (record.Status == PortalStatus.Draft)
+                                    {
+                                        <a asp-page="/User/Claims/Edit" asp-route-id="@record.Id" class="fw-semibold">@record.Title</a>
+                                    }
+                                    else
+                                    {
+                                        <div class="fw-semibold text-dark">@record.Title</div>
+                                    }
                                     <div class="small text-muted">
                                         <span class="font-monospace">@record.Reference</span>
                                         @if (!string.IsNullOrWhiteSpace(record.Subtitle))

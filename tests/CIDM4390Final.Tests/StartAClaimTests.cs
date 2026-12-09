@@ -7,18 +7,10 @@ public class StartAClaimTests(AppFactory factory) : IClassFixture<AppFactory>
 {
     private const string NewClaim = ClaimFormHelpers.NewClaimPath;
 
-    private async Task<HttpClient> SignedInEmployeeAsync(string username, string employeeId, string employeeName)
-    {
-        await factory.AddUserAsync(username, $"{username}-password-1", Role.Standard, employeeId, employeeName);
-        var client = factory.CreateCookieClient();
-        await client.SignInAsync(username, $"{username}-password-1");
-        return client;
-    }
-
     [Fact]
     public async Task The_Dashboard_links_to_a_new_Claim_form_showing_the_Employees_name_and_employee_ID()
     {
-        var client = await SignedInEmployeeAsync("sc_riley", "MP-2001", "Riley Park");
+        var client = await factory.SignedInEmployeeAsync("sc_riley", "MP-2001", "Riley Park");
 
         var dashboard = await client.GetStringAsync("/User");
         Assert.Contains($"href=\"{NewClaim}\"", dashboard);
@@ -34,7 +26,7 @@ public class StartAClaimTests(AppFactory factory) : IClassFixture<AppFactory>
     [Fact]
     public async Task Save_draft_with_only_some_fields_filled_creates_a_Draft_with_its_own_Reference_shown_in_the_history()
     {
-        var client = await SignedInEmployeeAsync("sc_sasha", "MP-2002", "Sasha Bell");
+        var client = await factory.SignedInEmployeeAsync("sc_sasha", "MP-2002", "Sasha Bell");
 
         var first = await client.PostClaimFormAsync(new Dictionary<string, string>
         {
@@ -61,8 +53,8 @@ public class StartAClaimTests(AppFactory factory) : IClassFixture<AppFactory>
     [Fact]
     public async Task A_Draft_is_filed_under_the_signed_in_Employee_whatever_employee_ID_the_posted_form_names()
     {
-        var client = await SignedInEmployeeAsync("sc_tess", "MP-2003", "Tess Moreno");
-        var other = await SignedInEmployeeAsync("sc_other", "MP-2004", "Omar Reyes");
+        var client = await factory.SignedInEmployeeAsync("sc_tess", "MP-2003", "Tess Moreno");
+        var other = await factory.SignedInEmployeeAsync("sc_other", "MP-2004", "Omar Reyes");
 
         var response = await client.PostClaimFormAsync(new Dictionary<string, string>
         {
@@ -89,7 +81,7 @@ public class StartAClaimTests(AppFactory factory) : IClassFixture<AppFactory>
         string field, string value, string errorField, string error)
     {
         var unique = Guid.NewGuid().ToString("N")[..8];
-        var client = await SignedInEmployeeAsync($"sc_bad_{unique}", $"MP-{unique}", "Val Idate");
+        var client = await factory.SignedInEmployeeAsync($"sc_bad_{unique}", $"MP-{unique}", "Val Idate");
         var fields = new Dictionary<string, string>
         {
             ["Input.Institution"] = "Amarillo College",
@@ -112,7 +104,7 @@ public class StartAClaimTests(AppFactory factory) : IClassFixture<AppFactory>
     [Fact]
     public async Task The_field_rules_are_also_checked_in_the_browser_before_the_form_is_sent()
     {
-        var client = await SignedInEmployeeAsync("sc_uma", "MP-2005", "Uma Shah");
+        var client = await factory.SignedInEmployeeAsync("sc_uma", "MP-2005", "Uma Shah");
 
         var form = await client.GetStringAsync(NewClaim);
 

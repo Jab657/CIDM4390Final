@@ -32,7 +32,18 @@ public sealed class ClaimForm
 
     public List<CourseForm> Courses { get; set; } = [new()];
 
-    /// <summary>A new Draft from these fields. Blank course rows are left out; blank amounts count as zero.</summary>
+    /// <summary>The form filled in with a saved Claim's values, with one blank course row if it has no courses.</summary>
+    public static ClaimForm FromClaim(TuitionClaim claim) => new()
+    {
+        Institution = claim.School,
+        TermName = claim.AcademicTerm,
+        TermStart = claim.TermStart,
+        TermEnd = claim.TermEnd,
+        WorkPurpose = claim.WorkPurpose,
+        Courses = claim.Courses.Count == 0 ? [new()] : claim.Courses.Select(CourseForm.FromCharge).ToList(),
+    };
+
+    /// <summary>A Draft from these fields, with no Id: give it one to update an existing Draft. Blank course rows are left out; blank amounts count as zero.</summary>
     public TuitionClaim ToClaim() => new()
     {
         School = Institution?.Trim() ?? "",
@@ -76,6 +87,16 @@ public sealed class CourseForm
         TuitionPaid is null &&
         MandatoryFees is null &&
         ScholarshipsAndDiscounts is null;
+
+    /// <summary>A course row filled in with a saved course's values.</summary>
+    public static CourseForm FromCharge(CourseCharge charge) => new()
+    {
+        CourseCode = charge.CourseCode,
+        CourseName = charge.Title,
+        TuitionPaid = charge.TuitionPaid,
+        MandatoryFees = charge.MandatoryFeesPaid,
+        ScholarshipsAndDiscounts = charge.ScholarshipsAndDiscounts,
+    };
 
     public CourseCharge ToCharge() => new()
     {

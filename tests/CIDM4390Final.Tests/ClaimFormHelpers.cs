@@ -7,6 +7,29 @@ public static partial class ClaimFormHelpers
 {
     public const string NewClaimPath = "/User/Claims/New";
 
+    /// <summary>The start of every Draft's edit form address; the Claim's identifier follows.</summary>
+    public const string EditClaimPathPrefix = "/User/Claims/Edit/";
+
+    /// <summary>The Claim identifier at the end of an edit form address.</summary>
+    public static string ClaimIdFrom(string editPath) => editPath[EditClaimPathPrefix.Length..];
+
+    /// <summary>
+    /// Posts these fields as Save draft to <paramref name="path"/> with an antiforgery token from some other page,
+    /// for posting to a form the client cannot load. Returns the response without following any redirect.
+    /// </summary>
+    public static Task<HttpResponseMessage> PostWithTokenAsync(
+        this HttpClient client, string path, string token, IReadOnlyDictionary<string, string> fields)
+    {
+        var content = new MultipartFormDataContent();
+        foreach (var (name, value) in fields)
+        {
+            content.Add(new StringContent(value), name);
+        }
+        content.Add(new StringContent("save"), "action");
+        content.Add(new StringContent(token), "__RequestVerificationToken");
+        return client.PostAsync(path, content);
+    }
+
     /// <summary>
     /// Loads the Claim form at <paramref name="formPath"/>, then posts these fields to it as multipart form data,
     /// the way a browser sends a form that can carry files, antiforgery token included.
@@ -46,6 +69,25 @@ public static partial class ClaimFormHelpers
     /// <summary>The Claim References (TR-####) listed in the Dashboard's history table.</summary>
     public static List<string> HistoryReferences(string dashboard) =>
         HistoryReference().Matches(dashboard).Select(match => match.Groups[1].Value).ToList();
+
+    /// <summary>
+    /// The address the Dashboard's history links to from the row for this Reference, or <c>null</c> when that row
+    /// has no link to an edit form.
+    /// </summary>
+    public static string? EditLinkFor(string dashboard, string reference)
+    {
+        var row = HistoryRow().Matches(dashboard)
+            .Select(match => match.Value)
+            .Single(row => row.Contains($"<span class=\"font-monospace\">{reference}</span>"));
+        var link = EditLink().Match(row);
+        return link.Success ? link.Groups[1].Value : null;
+    }
+
+    [GeneratedRegex("""<tr>.*?</tr>""", RegexOptions.Singleline)]
+    private static partial Regex HistoryRow();
+
+    [GeneratedRegex("href=\"(" + EditClaimPathPrefix + "[^\"]+)\"")]
+    private static partial Regex EditLink();
 
     [GeneratedRegex("""<span class="font-monospace">(TR-\d{4,})</span>""")]
     private static partial Regex HistoryReference();

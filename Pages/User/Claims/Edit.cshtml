@@ -1,0 +1,49 @@
+@page "{id}"
+@model CIDM4390Final.Pages.UserPortal.Claims.EditModel
+@{
+    ViewData["Title"] = $"Draft {Model.Reference}";
+}
+
+<section class="portal-header mb-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <span class="portal-eyebrow">Tuition Reimbursement</span>
+            <h1>Draft <span class="font-monospace">@Model.Reference</span></h1>
+            <p class="text-muted mb-0">
+                Pick up where you left off. Saving again updates this draft.
+            </p>
+        </div>
+        @if (Model.Employee is { } employee)
+        {
+            <div class="portal-employee-chip">
+                <span class="portal-employee-name">@employee.Name</span>
+                <span class="portal-employee-id">ID: @employee.EmployeeId</span>
+            </div>
+        }
+    </div>
+</section>
+
+@if (Model.Employee is null)
+{
+    <partial name="_NoEmployeeRecord" />
+}
+else
+{
+    <form method="post" enctype="multipart/form-data" class="card portal-panel" novalidate>
+        <div class="card-body">
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+            <partial name="_ClaimFields" for="Input" />
+
+            <div class="d-flex flex-wrap gap-2 pt-2">
+                <button type="submit" name="action" value="save" class="btn btn-primary">Save draft</button>
+                <a asp-page="/User/Index" class="btn btn-outline-secondary">Cancel</a>
+            </div>
+        </div>
+    </form>
+}
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/claim-form.js" asp-append-version="true"></script>
+}

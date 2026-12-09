@@ -79,6 +79,30 @@ public class AppFactory : WebApplicationFactory<Program>
         await DevelopmentData.AddUserIfMissingAsync(db, hasher, username, password, role, employeeId, employeeName);
     }
 
+    /// <summary>Adds an Employee (a Standard User with an employee record) and returns a client signed in as them.</summary>
+    public async Task<HttpClient> SignedInEmployeeAsync(string username, string employeeId, string employeeName)
+    {
+        await AddUserAsync(username, $"{username}-password-1", Role.Standard, employeeId, employeeName);
+        var client = CreateCookieClient();
+        await client.SignInAsync(username, $"{username}-password-1");
+        return client;
+    }
+
+    /// <summary>
+    /// Attaches a Proof of payment and a Completion record to a complete Draft and submits it, sending it to
+    /// manager review. Setup only, for tests that need a Claim that is no longer a Draft: Submit has no page yet.
+    /// </summary>
+    public async Task SubmitDraftAsync(string claimId)
+    {
+        var store = Services.GetRequiredService<TuitionClaimStore>();
+        foreach (var kind in new[] { "Payment", "Completion" })
+        {
+            using var file = new MemoryStream("%PDF-1.4 test"u8.ToArray());
+            await store.AddEvidenceAsync(claimId, kind, $"{kind}.pdf", file, file.Length, "Test setup");
+        }
+        await store.SubmitAsync(claimId, "Test setup");
+    }
+
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
