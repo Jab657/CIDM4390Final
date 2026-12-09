@@ -30,7 +30,54 @@ public sealed class ClaimForm
     [StringLength(2000)]
     public string? WorkPurpose { get; set; }
 
+    /// <summary>The most courses one Claim can list. The Claim store enforces the same limit.</summary>
+    public const int MaxCourses = TuitionClaim.MaxCourses;
+
+    [MaxLength(MaxCourses, ErrorMessage = TuitionClaim.TooManyCoursesMessage)]
     public List<CourseForm> Courses { get; set; } = [new()];
+
+    /// <summary>Whether there is room for another course row.</summary>
+    public bool CanAddCourse => Courses.Count < MaxCourses;
+
+    /// <summary>The value of the button that adds a course row.</summary>
+    public const string AddCourseAction = "add-course";
+
+    /// <summary>The value of the button that removes course row <paramref name="index"/>.</summary>
+    public static string RemoveCourseAction(int index) => $"{RemoveCoursePrefix}{index}";
+
+    private const string RemoveCoursePrefix = "remove-course-";
+
+    /// <summary>
+    /// Adds or removes a course row when <paramref name="action"/> names one of those buttons, and says whether it did.
+    /// There are never more than <see cref="MaxCourses"/> rows, nor fewer than one.
+    /// </summary>
+    public bool ApplyRowAction(string? action)
+    {
+        if (action == AddCourseAction)
+        {
+            if (CanAddCourse)
+            {
+                Courses.Add(new());
+            }
+            return true;
+        }
+
+        if (action?.StartsWith(RemoveCoursePrefix, StringComparison.Ordinal) == true)
+        {
+            if (int.TryParse(action.AsSpan(RemoveCoursePrefix.Length), out var index) &&
+                index >= 0 && index < Courses.Count)
+            {
+                Courses.RemoveAt(index);
+            }
+            if (Courses.Count == 0)
+            {
+                Courses.Add(new());
+            }
+            return true;
+        }
+
+        return false;
+    }
 
     /// <summary>The form filled in with a saved Claim's values, with one blank course row if it has no courses.</summary>
     public static ClaimForm FromClaim(TuitionClaim claim) => new()

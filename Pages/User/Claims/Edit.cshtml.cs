@@ -40,7 +40,7 @@ public class EditModel(EmployeeDirectory employees, TuitionClaimStore claims) : 
         return Page();
     }
 
-    public async Task<IActionResult> OnPostAsync(string id)
+    public async Task<IActionResult> OnPostAsync(string id, string? action)
     {
         Employee = await employees.SignedInEmployeeAsync(User);
         if (Employee is null)
@@ -54,6 +54,14 @@ public class EditModel(EmployeeDirectory employees, TuitionClaimStore claims) : 
         }
 
         Reference = draft.Reference;
+        if (Input.ApplyRowAction(action))
+        {
+            // Rows were added or removed: show the form again without saving. The old field values are
+            // cleared so each row shows its own values after the rows shift.
+            ModelState.Clear();
+            return Page();
+        }
+
         if (!ModelState.IsValid)
         {
             return Page();
@@ -67,10 +75,17 @@ public class EditModel(EmployeeDirectory employees, TuitionClaimStore claims) : 
         {
             saved = await claims.SaveDraftAsync(claim, Employee.Name);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException error)
         {
-            // Submitted since the check above: it is no longer a Draft.
-            return NotFound();
+            if (await OwnDraftAsync(id, Employee) is null)
+            {
+                // Submitted since the check above: it is no longer a Draft.
+                return NotFound();
+            }
+
+            // A rule the Claim store enforces that the form's own checks did not catch.
+            ModelState.AddModelError("", error.Message);
+            return Page();
         }
 
         ClaimBanner.Show(TempData, $"Draft {saved.Reference} saved.");

@@ -94,6 +94,11 @@ public sealed class TuitionClaimStore
 
     public async Task<TuitionClaim> SaveDraftAsync(TuitionClaim input, string actor)
     {
+        if (input.Courses.Count > TuitionClaim.MaxCourses)
+        {
+            throw new InvalidOperationException(TuitionClaim.TooManyCoursesMessage);
+        }
+
         if (input.Courses.Any(course =>
                 course.TuitionPaid < 0 ||
                 course.MandatoryFeesPaid < 0 ||

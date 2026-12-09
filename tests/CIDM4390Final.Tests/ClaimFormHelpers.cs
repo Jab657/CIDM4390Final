@@ -83,6 +83,21 @@ public static partial class ClaimFormHelpers
         return link.Success ? link.Groups[1].Value : null;
     }
 
+    /// <summary>
+    /// The value shown in the form's input named <paramref name="name"/>, HTML-decoded;
+    /// <c>null</c> when there is no such input or it has no value.
+    /// </summary>
+    public static string? FieldValue(string page, string name)
+    {
+        var input = Regex.Match(page, $"""<input[^>]*\sname="{Regex.Escape(name)}"[^>]*>""");
+        if (!input.Success)
+        {
+            return null;
+        }
+        var value = Regex.Match(input.Value, "\\svalue=\"([^\"]*)\"");
+        return value.Success ? WebUtility.HtmlDecode(value.Groups[1].Value) : null;
+    }
+
     [GeneratedRegex("""<tr>.*?</tr>""", RegexOptions.Singleline)]
     private static partial Regex HistoryRow();
 

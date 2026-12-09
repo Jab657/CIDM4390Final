@@ -1,4 +1,5 @@
 using CIDM4390Final.Auth;
+using CIDM4390Final.Models;
 using CIDM4390Final.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -21,10 +22,23 @@ public class NewModel(EmployeeDirectory employees, TuitionClaimStore claims) : P
         return Page();
     }
 
-    public async Task<IActionResult> OnPostAsync()
+    public async Task<IActionResult> OnPostAsync(string? action)
     {
         Employee = await employees.SignedInEmployeeAsync(User);
-        if (Employee is null || !ModelState.IsValid)
+        if (Employee is null)
+        {
+            return Page();
+        }
+
+        if (Input.ApplyRowAction(action))
+        {
+            // Rows were added or removed: show the form again without saving. The old field values are
+            // cleared so each row shows its own values after the rows shift.
+            ModelState.Clear();
+            return Page();
+        }
+
+        if (!ModelState.IsValid)
         {
             return Page();
         }
@@ -32,7 +46,17 @@ public class NewModel(EmployeeDirectory employees, TuitionClaimStore claims) : P
         var claim = Input.ToClaim();
         claim.EmployeeId = Employee.EmployeeId;
         claim.EmployeeName = Employee.Name;
-        var saved = await claims.SaveDraftAsync(claim, Employee.Name);
+        TuitionClaim saved;
+        try
+        {
+            saved = await claims.SaveDraftAsync(claim, Employee.Name);
+        }
+        catch (InvalidOperationException error)
+        {
+            // A rule the Claim store enforces that the form's own checks did not catch.
+            ModelState.AddModelError("", error.Message);
+            return Page();
+        }
 
         ClaimBanner.Show(TempData, $"Draft {saved.Reference} saved.");
         return RedirectToPage("/User/Index");

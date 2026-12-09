@@ -16,6 +16,12 @@ public enum ClaimStatus
 
 public sealed class TuitionClaim
 {
+    /// <summary>The most courses one Claim can list.</summary>
+    public const int MaxCourses = 4;
+
+    /// <summary>Why a Claim with more than <see cref="MaxCourses"/> courses is refused.</summary>
+    public const string TooManyCoursesMessage = "A claim can list at most four courses.";
+
     public string Id { get; set; } = "";
     public string Reference { get; set; } = "";
     public string EmployeeId { get; set; } = "";
