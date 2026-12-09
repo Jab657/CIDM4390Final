@@ -1,0 +1,501 @@
+[
+  {
+    "Id": "4d884e9df32144be94a343cdeb75375a",
+    "Reference": "TR-1041",
+    "EmployeeId": "MP-1001",
+    "EmployeeName": "Jordan Ellis",
+    "Department": "Data Services",
+    "ManagerName": "Dana Brooks",
+    "HireDate": "2018-06-01",
+    "EmployeeIsActive": true,
+    "EmployeeIsFullTime": true,
+    "School": "Prairie State University",
+    "AcademicTerm": "Fall 2026",
+    "TermStart": "2026-08-24",
+    "TermEnd": "2026-12-18",
+    "WorkPurpose": "Build data analysis and project planning skills for the department\u0027s reporting modernization.",
+    "Status": "AwaitingBenefits",
+    "Courses": [
+      {
+        "CourseCode": "DA-210",
+        "Title": "Data Analytics",
+        "TuitionPaid": 2100,
+        "MandatoryFeesPaid": 0,
+        "ExcludedCosts": 0,
+        "ScholarshipsAndDiscounts": 0,
+        "VerifiedEligibleAmount": null,
+        "Grade": "A"
+      },
+      {
+        "CourseCode": "PM-305",
+        "Title": "Project Management",
+        "TuitionPaid": 1450,
+        "MandatoryFeesPaid": 150,
+        "ExcludedCosts": 0,
+        "ScholarshipsAndDiscounts": 0,
+        "VerifiedEligibleAmount": null,
+        "Grade": "B\u002B"
+      }
+    ],
+    "Documents": [
+      {
+        "Id": "98dab8b95f7a488389e66b5b425c1853",
+        "Kind": "Payment",
+        "FileName": "Fall 2026 itemized tuition receipt",
+        "StorageName": null,
+        "Note": "Payment amount shown for both courses.",
+        "IsSample": true
+      },
+      {
+        "Id": "8a161ae3d1534bd7a1671c05baabc60a",
+        "Kind": "Completion",
+        "FileName": "Fall 2026 grade report",
+        "StorageName": null,
+        "Note": "Passing grades shown for both courses.",
+        "IsSample": true
+      }
+    ],
+    "History": [
+      {
+        "At": "2026-12-20T15:30:00Z",
+        "Actor": "Jordan Ellis",
+        "Action": "Submitted claim",
+        "Reason": null
+      },
+      {
+        "At": "2026-12-07T03:41:52.936616Z",
+        "Actor": "Dana Brooks",
+        "Action": "Endorsed educational purpose",
+        "Reason": ""
+      }
+    ],
+    "CreatedAt": "2026-12-07T03:39:55.7562692Z",
+    "SubmittedAt": "2026-12-20T15:30:00Z",
+    "ApprovedAt": null,
+    "PaidAt": null,
+    "ApprovedAmount": null,
+    "PaidAmount": 0,
+    "PaymentReference": null,
+    "PaymentIssue": null,
+    "ReturnReason": null,
+    "DecisionReason": null,
+    "ActionNeeded": "HR Benefits review",
+    "PaymentEvidenceVerified": false,
+    "CompletionEvidenceVerified": false,
+    "WasSubmittedTimely": true,
+    "RequiresManagerReview": false
+  },
+  {
+    "Id": "eb98c51a62d34667b7ede5e409f3234b",
+    "Reference": "TR-1042",
+    "EmployeeId": "MP-1002",
+    "EmployeeName": "Alex Vega",
+    "Department": "Operations",
+    "ManagerName": "Dana Brooks",
+    "HireDate": "2018-06-01",
+    "EmployeeIsActive": true,
+    "EmployeeIsFullTime": true,
+    "School": "West Ridge College",
+    "AcademicTerm": "Fall 2026",
+    "TermStart": "2026-08-24",
+    "TermEnd": "2026-12-18",
+    "WorkPurpose": "Use advanced operations coursework in the employee\u0027s development plan.",
+    "Status": "ApprovedAwaitingPayment",
+    "Courses": [
+      {
+        "CourseCode": "OPS-410",
+        "Title": "Operations Strategy",
+        "TuitionPaid": 4500,
+        "MandatoryFeesPaid": 0,
+        "ExcludedCosts": 0,
+        "ScholarshipsAndDiscounts": 0,
+        "VerifiedEligibleAmount": 4500,
+        "Grade": "A-"
+      }
+    ],
+    "Documents": [
+      {
+        "Id": "e5772ad01c9b470887c654380f7be69a",
+        "Kind": "Payment",
+        "FileName": "Operations Strategy receipt",
+        "StorageName": null,
+        "Note": "Itemized paid receipt.",
+        "IsSample": true
+      },
+      {
+        "Id": "2169a76459d4434fbdeaeb7339e36ebd",
+        "Kind": "Completion",
+        "FileName": "Operations Strategy grade report",
+        "StorageName": null,
+        "Note": "Passing grade.",
+        "IsSample": true
+      }
+    ],
+    "History": [
+      {
+        "At": "2026-12-20T16:00:00Z",
+        "Actor": "Alex Vega",
+        "Action": "Submitted claim",
+        "Reason": null
+      },
+      {
+        "At": "2026-12-20T18:00:00Z",
+        "Actor": "Dana Brooks",
+        "Action": "Endorsed educational purpose",
+        "Reason": null
+      },
+      {
+        "At": "2026-12-07T03:42:21.5068697Z",
+        "Actor": "HR Benefits",
+        "Action": "Approved claim",
+        "Reason": "Approved eligible costs of $4,500.00, limited to $1,500.00 by remaining term or annual allowance."
+      }
+    ],
+    "CreatedAt": "2026-12-07T03:39:55.7569343Z",
+    "SubmittedAt": "2026-12-20T16:00:00Z",
+    "ApprovedAt": "2026-12-07T03:42:21.5065048Z",
+    "PaidAt": null,
+    "ApprovedAmount": 1500,
+    "PaidAmount": 0,
+    "PaymentReference": null,
+    "PaymentIssue": null,
+    "ReturnReason": null,
+    "DecisionReason": "Approved eligible costs of $4,500.00, limited to $1,500.00 by remaining term or annual allowance.",
+    "ActionNeeded": "Payroll payment confirmation",
+    "PaymentEvidenceVerified": true,
+    "CompletionEvidenceVerified": true,
+    "WasSubmittedTimely": true,
+    "RequiresManagerReview": false
+  },
+  {
+    "Id": "0945ff14d46c4d7092b5592636943b69",
+    "Reference": "TR-1043",
+    "EmployeeId": "MP-1003",
+    "EmployeeName": "Morgan Shaw",
+    "Department": "Engineering",
+    "ManagerName": "Samir Patel",
+    "HireDate": "2018-06-01",
+    "EmployeeIsActive": true,
+    "EmployeeIsFullTime": true,
+    "School": "Central Plains University",
+    "AcademicTerm": "Fall 2026",
+    "TermStart": "2026-08-24",
+    "TermEnd": "2026-12-18",
+    "WorkPurpose": "Improve technical writing for engineering project documentation.",
+    "Status": "AwaitingBenefits",
+    "Courses": [
+      {
+        "CourseCode": "EN-220",
+        "Title": "Technical Writing",
+        "TuitionPaid": 1700,
+        "MandatoryFeesPaid": 0,
+        "ExcludedCosts": 0,
+        "ScholarshipsAndDiscounts": 0,
+        "VerifiedEligibleAmount": null,
+        "Grade": "B"
+      }
+    ],
+    "Documents": [
+      {
+        "Id": "5a7d081b29784b60a0773fa7b53cdc29",
+        "Kind": "Payment",
+        "FileName": "Technical Writing receipt",
+        "StorageName": null,
+        "Note": "Receipt does not show that the bill was paid.",
+        "IsSample": true
+      },
+      {
+        "Id": "ef400604a7e04e46a39a5ce9637b52fa",
+        "Kind": "Completion",
+        "FileName": "Technical Writing grade report",
+        "StorageName": null,
+        "Note": "Passing grade.",
+        "IsSample": true
+      }
+    ],
+    "History": [
+      {
+        "At": "2026-12-20T14:00:00Z",
+        "Actor": "Morgan Shaw",
+        "Action": "Submitted claim",
+        "Reason": null
+      }
+    ],
+    "CreatedAt": "2026-12-07T03:39:55.756957Z",
+    "SubmittedAt": "2026-12-20T14:00:00Z",
+    "ApprovedAt": null,
+    "PaidAt": null,
+    "ApprovedAmount": null,
+    "PaidAmount": 0,
+    "PaymentReference": null,
+    "PaymentIssue": null,
+    "ReturnReason": null,
+    "DecisionReason": null,
+    "ActionNeeded": "HR Benefits review",
+    "PaymentEvidenceVerified": false,
+    "CompletionEvidenceVerified": false,
+    "WasSubmittedTimely": true,
+    "RequiresManagerReview": false
+  },
+  {
+    "Id": "3140ad4278e94533bef54f7d9008fe13",
+    "Reference": "TR-1030",
+    "EmployeeId": "MP-1002",
+    "EmployeeName": "Alex Vega",
+    "Department": "Operations",
+    "ManagerName": "Dana Brooks",
+    "HireDate": "2018-06-01",
+    "EmployeeIsActive": true,
+    "EmployeeIsFullTime": true,
+    "School": "West Ridge College",
+    "AcademicTerm": "Spring 2026",
+    "TermStart": "2026-01-12",
+    "TermEnd": "2026-05-15",
+    "WorkPurpose": "Prior approved reimbursement.",
+    "Status": "Paid",
+    "Courses": [
+      {
+        "CourseCode": "",
+        "Title": "Completed course",
+        "TuitionPaid": 3000,
+        "MandatoryFeesPaid": 0,
+        "ExcludedCosts": 0,
+        "ScholarshipsAndDiscounts": 0,
+        "VerifiedEligibleAmount": null,
+        "Grade": "B"
+      }
+    ],
+    "Documents": [],
+    "History": [],
+    "CreatedAt": "2026-12-07T03:39:55.7571236Z",
+    "SubmittedAt": null,
+    "ApprovedAt": null,
+    "PaidAt": "2026-05-30T00:00:00Z",
+    "ApprovedAmount": 3000,
+    "PaidAmount": 3000,
+    "PaymentReference": "PAY-TR-1030",
+    "PaymentIssue": null,
+    "ReturnReason": null,
+    "DecisionReason": null,
+    "ActionNeeded": null,
+    "PaymentEvidenceVerified": false,
+    "CompletionEvidenceVerified": false,
+    "WasSubmittedTimely": false,
+    "RequiresManagerReview": false
+  },
+  {
+    "Id": "61111eec33174ac3be37a8916e9fd65a",
+    "Reference": "TR-1035",
+    "EmployeeId": "MP-1002",
+    "EmployeeName": "Alex Vega",
+    "Department": "Operations",
+    "ManagerName": "Dana Brooks",
+    "HireDate": "2018-06-01",
+    "EmployeeIsActive": true,
+    "EmployeeIsFullTime": true,
+    "School": "West Ridge College",
+    "AcademicTerm": "Summer 2026",
+    "TermStart": "2026-05-25",
+    "TermEnd": "2026-08-14",
+    "WorkPurpose": "Prior approved reimbursement.",
+    "Status": "Paid",
+    "Courses": [
+      {
+        "CourseCode": "",
+        "Title": "Completed course",
+        "TuitionPaid": 2300,
+        "MandatoryFeesPaid": 0,
+        "ExcludedCosts": 0,
+        "ScholarshipsAndDiscounts": 0,
+        "VerifiedEligibleAmount": null,
+        "Grade": "B"
+      }
+    ],
+    "Documents": [],
+    "History": [],
+    "CreatedAt": "2026-12-07T03:39:55.757168Z",
+    "SubmittedAt": null,
+    "ApprovedAt": null,
+    "PaidAt": "2026-08-29T00:00:00Z",
+    "ApprovedAmount": 2300,
+    "PaidAmount": 2300,
+    "PaymentReference": "PAY-TR-1035",
+    "PaymentIssue": null,
+    "ReturnReason": null,
+    "DecisionReason": null,
+    "ActionNeeded": null,
+    "PaymentEvidenceVerified": false,
+    "CompletionEvidenceVerified": false,
+    "WasSubmittedTimely": false,
+    "RequiresManagerReview": false
+  },
+  {
+    "Id": "888a5c82b44c44e1bd141aa503099c97",
+    "Reference": "TR-1038",
+    "EmployeeId": "MP-1002",
+    "EmployeeName": "Alex Vega",
+    "Department": "Operations",
+    "ManagerName": "Dana Brooks",
+    "HireDate": "2018-06-01",
+    "EmployeeIsActive": true,
+    "EmployeeIsFullTime": true,
+    "School": "West Ridge College",
+    "AcademicTerm": "Fall 2026",
+    "TermStart": "2026-08-24",
+    "TermEnd": "2026-12-18",
+    "WorkPurpose": "Prior approved reimbursement.",
+    "Status": "Paid",
+    "Courses": [
+      {
+        "CourseCode": "",
+        "Title": "Completed course",
+        "TuitionPaid": 1200,
+        "MandatoryFeesPaid": 0,
+        "ExcludedCosts": 0,
+        "ScholarshipsAndDiscounts": 0,
+        "VerifiedEligibleAmount": null,
+        "Grade": "B"
+      }
+    ],
+    "Documents": [],
+    "History": [],
+    "CreatedAt": "2026-12-07T03:39:55.7571686Z",
+    "SubmittedAt": null,
+    "ApprovedAt": null,
+    "PaidAt": "2026-12-31T00:00:00Z",
+    "ApprovedAmount": 1200,
+    "PaidAmount": 1200,
+    "PaymentReference": "PAY-TR-1038",
+    "PaymentIssue": null,
+    "ReturnReason": null,
+    "DecisionReason": null,
+    "ActionNeeded": null,
+    "PaymentEvidenceVerified": false,
+    "CompletionEvidenceVerified": false,
+    "WasSubmittedTimely": false,
+    "RequiresManagerReview": false
+  },
+  {
+    "Id": "37f703877755435da076aff99658cdf0",
+    "Reference": "TR-1044",
+    "EmployeeId": "MP-1004",
+    "EmployeeName": "Taylor Quinn",
+    "Department": "Finance",
+    "ManagerName": "Dana Brooks",
+    "HireDate": "2018-06-01",
+    "EmployeeIsActive": true,
+    "EmployeeIsFullTime": true,
+    "School": "Lakeside University",
+    "AcademicTerm": "Fall 2026",
+    "TermStart": "2026-08-24",
+    "TermEnd": "2026-12-18",
+    "WorkPurpose": "Complete accounting coursework aligned with the finance development plan.",
+    "Status": "ApprovedAwaitingPayment",
+    "Courses": [
+      {
+        "CourseCode": "AC-201",
+        "Title": "Financial Accounting",
+        "TuitionPaid": 980,
+        "MandatoryFeesPaid": 0,
+        "ExcludedCosts": 0,
+        "ScholarshipsAndDiscounts": 0,
+        "VerifiedEligibleAmount": null,
+        "Grade": "A"
+      }
+    ],
+    "Documents": [
+      {
+        "Id": "d5b2e72c2d784534aa4e358a80a5b1ee",
+        "Kind": "Payment",
+        "FileName": "Financial Accounting receipt",
+        "StorageName": null,
+        "Note": "Sample paid receipt.",
+        "IsSample": true
+      },
+      {
+        "Id": "931fdd7ee4fe4d3db230d689c219052a",
+        "Kind": "Completion",
+        "FileName": "Financial Accounting grade report",
+        "StorageName": null,
+        "Note": "Sample passing grade.",
+        "IsSample": true
+      }
+    ],
+    "History": [
+      {
+        "At": "2026-12-22T16:00:00Z",
+        "Actor": "HR Benefits",
+        "Action": "Approved claim",
+        "Reason": "Approved $980.00."
+      }
+    ],
+    "CreatedAt": "2026-12-07T03:39:55.7571704Z",
+    "SubmittedAt": null,
+    "ApprovedAt": "2026-12-22T16:00:00Z",
+    "PaidAt": null,
+    "ApprovedAmount": 980,
+    "PaidAmount": 0,
+    "PaymentReference": null,
+    "PaymentIssue": null,
+    "ReturnReason": null,
+    "DecisionReason": null,
+    "ActionNeeded": "Payroll payment confirmation",
+    "PaymentEvidenceVerified": true,
+    "CompletionEvidenceVerified": true,
+    "WasSubmittedTimely": false,
+    "RequiresManagerReview": false
+  },
+  {
+    "Id": "28ff289697194bf894aca5a34517085d",
+    "Reference": "TR-1045",
+    "EmployeeId": "MP-1001",
+    "EmployeeName": "Jordan Ellis",
+    "Department": "Data Services",
+    "ManagerName": "Dana Brooks",
+    "HireDate": "2018-06-01",
+    "EmployeeIsActive": true,
+    "EmployeeIsFullTime": true,
+    "School": "sdadasdd",
+    "AcademicTerm": "",
+    "TermStart": "2026-12-07",
+    "TermEnd": "2026-12-12",
+    "WorkPurpose": "asdasdsad",
+    "Status": "Draft",
+    "Courses": [
+      {
+        "CourseCode": "",
+        "Title": "",
+        "TuitionPaid": 2000,
+        "MandatoryFeesPaid": 233,
+        "ExcludedCosts": 0,
+        "ScholarshipsAndDiscounts": 0,
+        "VerifiedEligibleAmount": null,
+        "Grade": "Pass"
+      }
+    ],
+    "Documents": [],
+    "History": [
+      {
+        "At": "2026-12-07T03:43:51.8334608Z",
+        "Actor": "Jordan Ellis",
+        "Action": "Saved draft",
+        "Reason": null
+      }
+    ],
+    "CreatedAt": "2026-12-07T03:43:51.8334592Z",
+    "SubmittedAt": null,
+    "ApprovedAt": null,
+    "PaidAt": null,
+    "ApprovedAmount": null,
+    "PaidAmount": 0,
+    "PaymentReference": null,
+    "PaymentIssue": null,
+    "ReturnReason": null,
+    "DecisionReason": null,
+    "ActionNeeded": null,
+    "PaymentEvidenceVerified": false,
+    "CompletionEvidenceVerified": false,
+    "WasSubmittedTimely": false,
+    "RequiresManagerReview": false
+  }
+]

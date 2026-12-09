@@ -4,6 +4,7 @@ using CIDM4390Final.Domain;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using CIDM4390Final.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -43,8 +44,12 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AuthorizeFolder(PortalPaths.Dashboard(Portal.Admin), Policies.Admin);
     options.Conventions.AuthorizeFolder(PortalPaths.Dashboard(Portal.User), Policies.Standard);
 });
+builder.Services.AddSingleton<TuitionClaimStore>();
+builder.Services.AddScoped<EmployeePortalService>();
 
 var app = builder.Build();
+
+await app.Services.GetRequiredService<TuitionClaimStore>().InitializeAsync();
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())

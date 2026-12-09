@@ -23,10 +23,29 @@ public static class DevelopmentData
         await AddUserIfMissingAsync(db, hasher, Required(admin, "Username"), Required(admin, "Password"), Role.Admin);
 
         var standard = config.GetSection("DevelopmentUsers:Standard");
-        await AddUserIfMissingAsync(db, hasher, Required(standard, "Username"), Required(standard, "Password"), Role.Standard);
+        await AddUserIfMissingAsync(
+            db,
+            hasher,
+            Required(standard, "Username"),
+            Required(standard, "Password"),
+            Role.Standard,
+            standard["EmployeeId"],
+            standard["EmployeeName"]);
 
         var noRole = config.GetSection("DevelopmentUsers:NoRole");
         await AddUserIfMissingAsync(db, hasher, Required(noRole, "Username"), Required(noRole, "Password"), role: null);
+
+        foreach (var employee in config.GetSection("DevelopmentUsers:Employees").GetChildren())
+        {
+            await AddUserIfMissingAsync(
+                db,
+                hasher,
+                Required(employee, "Username"),
+                Required(employee, "Password"),
+                Role.Standard,
+                employee["EmployeeId"],
+                employee["EmployeeName"]);
+        }
     }
 
     /// <summary>
@@ -34,15 +53,28 @@ public static class DevelopmentData
     /// the same username (in any letter case) already exists.
     /// </summary>
     public static async Task AddUserIfMissingAsync(
-        AppDbContext db, IPasswordHasher<User> hasher, string username, string password, Role? role)
+        AppDbContext db,
+        IPasswordHasher<User> hasher,
+        string username,
+        string password,
+        Role? role,
+        string? employeeId = null,
+        string? employeeName = null)
     {
         var normalized = User.NormalizeUsername(username);
-        if (await db.Users.AnyAsync(u => u.NormalizedUsername == normalized))
+        var existing = await db.Users.SingleOrDefaultAsync(u => u.NormalizedUsername == normalized);
+        if (existing is not null)
         {
+            if (existing.EmployeeId is null && !string.IsNullOrWhiteSpace(employeeId))
+            {
+                existing.SetEmployeeProfile(employeeId, employeeName);
+                await db.SaveChangesAsync();
+            }
+
             return;
         }
 
-        var user = new User(username, role);
+        var user = new User(username, role, employeeId, employeeName);
         user.PasswordHash = hasher.HashPassword(user, password);
         db.Users.Add(user);
         await db.SaveChangesAsync();

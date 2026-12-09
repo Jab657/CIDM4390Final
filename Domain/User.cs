@@ -6,11 +6,12 @@ public class User
     // For EF Core.
     private User() { }
 
-    public User(string username, Role? role)
+    public User(string username, Role? role, string? employeeId = null, string? employeeName = null)
     {
         Username = username;
         NormalizedUsername = NormalizeUsername(username);
         Role = role;
+        SetEmployeeProfile(employeeId, employeeName);
     }
 
     public int Id { get; private set; }
@@ -25,6 +26,19 @@ public class User
 
     /// <summary>The User's Role, or <c>null</c> when they have none.</summary>
     public Role? Role { get; private set; }
+
+    /// <summary>Optional employee identifier linking this account to employee self-service records.</summary>
+    public string? EmployeeId { get; private set; }
+
+    /// <summary>Optional display name for the linked employee.</summary>
+    public string? EmployeeName { get; private set; }
+
+    /// <summary>Assigns or clears the linked employee identifier and display name.</summary>
+    public void SetEmployeeProfile(string? employeeId, string? employeeName)
+    {
+        EmployeeId = string.IsNullOrWhiteSpace(employeeId) ? null : employeeId.Trim();
+        EmployeeName = string.IsNullOrWhiteSpace(employeeName) ? null : employeeName.Trim();
+    }
 
     /// <summary>Usernames match regardless of letter case, so "Alice" and "alice" are the same User.</summary>
     public static string NormalizeUsername(string username) => username.ToLowerInvariant();

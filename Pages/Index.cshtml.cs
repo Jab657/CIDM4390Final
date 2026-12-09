@@ -7,5 +7,6 @@ namespace CIDM4390Final.Pages;
 /// <summary>The home page has nothing of its own: it sends a signed-in User to their Dashboard and anyone else to log in.</summary>
 public class IndexModel : PageModel
 {
-    public IActionResult OnGet() => Redirect(SignedInUser.DashboardOf(User) ?? "/Account/Login");
+    public IActionResult OnGet() =>
+        Redirect(SignedInUser.DashboardOf(User) ?? "/Account/Login");
 }

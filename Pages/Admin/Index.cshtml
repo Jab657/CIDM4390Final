@@ -1,10 +1,96 @@
 @page
 @using System.Security.Claims
+@model CIDM4390Final.Pages.AdminPortal.IndexModel
 @{
     ViewData["Title"] = "Admin Portal";
 }
 
 <partial name="_AccessDeniedBanner" />
-<h1>Admin Portal</h1>
-<p>Hello, @User.Identity?.Name!</p>
-<p>Your Role: @User.FindFirstValue(ClaimTypes.Role)</p>
+
+<section class="portal-header mb-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <span class="portal-eyebrow">Administration</span>
+            <h1>Admin Portal</h1>
+            <p class="text-muted mb-1">Hello, @User.Identity?.Name! Overview of employee tuition reimbursement claims.</p>
+            <p class="small text-muted mb-0">Your Role: @User.FindFirstValue(ClaimTypes.Role)</p>
+        </div>
+    </div>
+</section>
+
+<section class="row g-3 mb-4" aria-label="Organization summary metrics">
+    <div class="col-md-4">
+        <div class="card portal-kpi-card h-100">
+            <div class="card-body">
+                <div class="portal-kpi-label">Total Reimbursed</div>
+                <div class="portal-kpi-value text-success">@Model.TotalPaid.ToString("C")</div>
+                <div class="portal-kpi-note">Completed payouts across all employees</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card portal-kpi-card h-100">
+            <div class="card-body">
+                <div class="portal-kpi-label">In Pipeline</div>
+                <div class="portal-kpi-value text-primary">@Model.TotalPendingAndApproved.ToString("C")</div>
+                <div class="portal-kpi-note">Claims in review, returned, or awaiting payout</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card portal-kpi-card h-100">
+            <div class="card-body">
+                <div class="portal-kpi-label">Total Claims</div>
+                <div class="portal-kpi-value">@Model.Claims.Count</div>
+                <div class="portal-kpi-note">Recorded across all employee accounts</div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="card portal-panel" aria-label="All employee tuition claims">
+    @if (Model.Claims.Count == 0)
+    {
+        <div class="card-body portal-empty-state text-center py-5">
+            <h2 class="h5 fw-semibold mb-2">No tuition reimbursement claims recorded</h2>
+            <p class="text-muted mb-0">Claims submitted by employees will appear here.</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 portal-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Reference</th>
+                        <th scope="col">Employee</th>
+                        <th scope="col">School &amp; Term</th>
+                        <th scope="col">Status</th>
+                        <th scope="col" class="text-end">Amount</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var claim in Model.Claims)
+                    {
+                        var displayAmount = claim.PaidAmount > 0
+                            ? claim.PaidAmount
+                            : (claim.ApprovedAmount ?? claim.RequestedAmount);
+                        <tr>
+                            <td class="font-monospace">@claim.Reference</td>
+                            <td>
+                                <div class="fw-semibold text-dark">@claim.EmployeeName</div>
+                                <div class="small text-muted font-monospace">@claim.EmployeeId</div>
+                            </td>
+                            <td>
+                                <div>@(string.IsNullOrWhiteSpace(claim.School) ? "Tuition Claim" : claim.School)</div>
+                                <div class="small text-muted">@claim.AcademicTerm</div>
+                            </td>
+                            <td>@CIDM4390Final.Pages.AdminPortal.IndexModel.FormatClaimStatus(claim.Status)</td>
+                            <td class="text-end fw-semibold text-nowrap">@displayAmount.ToString("C")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

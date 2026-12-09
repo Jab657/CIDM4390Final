@@ -1,0 +1,799 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using CIDM4390Final.Models;
+
+namespace CIDM4390Final.Services;
+
+public sealed class TuitionClaimStore
+{
+    private const decimal TermLimit = 4000m;
+    private const decimal AnnualLimit = 8000m;
+    private const long MaximumDocumentBytes = 10 * 1024 * 1024;
+    private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".pdf", ".jpg", ".jpeg", ".png"
+    };
+
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly string _dataPath;
+    private readonly string _documentPath;
+    private readonly JsonSerializerOptions _jsonOptions = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() }
+    };
+    private List<TuitionClaim> _claims = [];
+
+    public TuitionClaimStore(IWebHostEnvironment environment)
+    {
+        var dataDirectory = Path.Combine(environment.ContentRootPath, "App_Data");
+        _dataPath = Path.Combine(dataDirectory, "claims.json");
+        _documentPath = Path.Combine(dataDirectory, "documents");
+    }
+
+    public async Task InitializeAsync()
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_dataPath)!);
+            Directory.CreateDirectory(_documentPath);
+
+            if (File.Exists(_dataPath))
+            {
+                var json = await File.ReadAllTextAsync(_dataPath);
+                _claims = JsonSerializer.Deserialize<List<TuitionClaim>>(json, _jsonOptions)
+                    ?? throw new InvalidDataException("The saved tuition claim data is empty or invalid.");
+            }
+            else
+            {
+                _claims = CreateSampleClaims();
+                await SaveAsync();
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<IReadOnlyList<TuitionClaim>> GetClaimsAsync()
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            return _claims.Select(Clone).ToList();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<TuitionClaim?> GetClaimAsync(string id)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            var claim = _claims.FirstOrDefault(item => item.Id == id);
+            return claim is null ? null : Clone(claim);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<TuitionClaim> SaveDraftAsync(TuitionClaim input, string actor)
+    {
+        if (input.Courses.Any(course =>
+                course.TuitionPaid < 0 ||
+                course.MandatoryFeesPaid < 0 ||
+                course.ExcludedCosts < 0 ||
+                course.ScholarshipsAndDiscounts < 0))
+        {
+            throw new InvalidOperationException("Course costs and discounts cannot be negative.");
+        }
+
+        await _gate.WaitAsync();
+        try
+        {
+            var isNew = string.IsNullOrWhiteSpace(input.Id);
+            TuitionClaim claim;
+            if (isNew)
+            {
+                claim = input;
+                claim.Id = Guid.NewGuid().ToString("N");
+                var previousReference = _claims
+                    .Select(item => ReferenceNumber(item.Reference))
+                    .DefaultIfEmpty(1000)
+                    .Max();
+                claim.Reference = $"TR-{previousReference + 1}";
+                claim.CreatedAt = DateTime.UtcNow;
+                claim.Status = ClaimStatus.Draft;
+                claim.History = [];
+                claim.Documents = [];
+                _claims.Add(claim);
+            }
+            else
+            {
+                claim = Find(input.Id);
+                if (claim.Status is not (ClaimStatus.Draft or ClaimStatus.ReturnedByManager or ClaimStatus.ReturnedByBenefits))
+                {
+                    throw new InvalidOperationException("Only a draft or returned claim can be edited.");
+                }
+
+                if (claim.Status == ClaimStatus.ReturnedByBenefits && HasSubstantiveChanges(claim, input))
+                {
+                    claim.RequiresManagerReview = true;
+                }
+
+                claim.School = input.School;
+                claim.AcademicTerm = input.AcademicTerm;
+                claim.TermStart = input.TermStart;
+                claim.TermEnd = input.TermEnd;
+                claim.WorkPurpose = input.WorkPurpose;
+                claim.Courses = input.Courses;
+            }
+
+            AddEvent(claim, actor, isNew ? "Saved draft" : "Updated draft");
+            await SaveAsync();
+            return Clone(claim);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<ClaimDocument> AddEvidenceAsync(
+        string claimId,
+        string kind,
+        string fileName,
+        Stream content,
+        long length,
+        string actor)
+    {
+        var extension = Path.GetExtension(fileName);
+        if (!AllowedExtensions.Contains(extension))
+        {
+            throw new InvalidOperationException("Upload a PDF, JPG, or PNG document.");
+        }
+
+        if (length <= 0 || length > MaximumDocumentBytes)
+        {
+            throw new InvalidOperationException("Each document must be smaller than 10 MB.");
+        }
+
+        if (kind is not ("Payment" or "Completion"))
+        {
+            throw new InvalidOperationException("Choose a valid evidence type.");
+        }
+
+        await _gate.WaitAsync();
+        try
+        {
+            var claim = Find(claimId);
+            if (claim.Status is not (ClaimStatus.Draft or ClaimStatus.ReturnedByManager or ClaimStatus.ReturnedByBenefits))
+            {
+                throw new InvalidOperationException("Evidence can only be added to a draft or returned claim.");
+            }
+
+            var storedName = $"{Guid.NewGuid():N}{extension.ToLowerInvariant()}";
+            var path = Path.Combine(_documentPath, storedName);
+            await using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                await content.CopyToAsync(output);
+            }
+
+            var document = new ClaimDocument
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                Kind = kind,
+                FileName = Path.GetFileName(fileName),
+                StorageName = storedName
+            };
+            claim.Documents.Add(document);
+            AddEvent(claim, actor, $"Added {kind.ToLowerInvariant()} evidence");
+            await SaveAsync();
+            return document;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<TuitionClaim> SubmitAsync(string id, string actor)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            var claim = Find(id);
+            if (claim.Status is not (ClaimStatus.Draft or ClaimStatus.ReturnedByManager or ClaimStatus.ReturnedByBenefits))
+            {
+                throw new InvalidOperationException("This claim is not ready to be submitted.");
+            }
+
+            if (string.IsNullOrWhiteSpace(claim.School) ||
+                string.IsNullOrWhiteSpace(claim.AcademicTerm) ||
+                claim.TermStart is null ||
+                claim.TermEnd is null ||
+                claim.TermStart > claim.TermEnd ||
+                claim.Courses.Count == 0 ||
+                claim.Courses.Any(course => string.IsNullOrWhiteSpace(course.Title)) ||
+                string.IsNullOrWhiteSpace(claim.WorkPurpose))
+            {
+                throw new InvalidOperationException("Complete the school, term dates, at least one course, and work-purpose fields before submitting.");
+            }
+
+            if (!claim.Documents.Any(document => document.Kind == "Payment") ||
+                !claim.Documents.Any(document => document.Kind == "Completion"))
+            {
+                throw new InvalidOperationException("Add both proof of payment and a grade or completion record before submitting.");
+            }
+
+            if (!claim.EmployeeIsActive ||
+                !claim.EmployeeIsFullTime ||
+                claim.TermStart.Value < claim.HireDate.AddDays(90))
+            {
+                throw new InvalidOperationException("The employee must be active, full-time, and have at least 90 days of service when the term starts.");
+            }
+
+            var previousStatus = claim.Status;
+            var now = DateTime.UtcNow;
+            var termEnd = claim.TermEnd.Value;
+            if (previousStatus == ClaimStatus.Draft)
+            {
+                var today = DateOnly.FromDateTime(now);
+                if (today < termEnd)
+                {
+                    throw new InvalidOperationException("Claims can be submitted after the academic term ends.");
+                }
+
+                if (today > termEnd.AddDays(60))
+                {
+                    throw new InvalidOperationException("The initial submission window closes 60 calendar days after the term ends.");
+                }
+
+                claim.WasSubmittedTimely = true;
+                claim.SubmittedAt = now;
+            }
+            else if (!claim.WasSubmittedTimely)
+            {
+                throw new InvalidOperationException("A returned claim can only be resubmitted after the deadline if it was initially submitted on time.");
+            }
+
+            var duplicate = _claims
+                .Where(other => other.Id != claim.Id &&
+                                other.EmployeeId == claim.EmployeeId &&
+                                other.AcademicTerm == claim.AcademicTerm &&
+                                other.TermStart == claim.TermStart &&
+                                other.TermEnd == claim.TermEnd &&
+                                other.Status is not (ClaimStatus.Draft or ClaimStatus.Denied))
+                .SelectMany(other => other.Courses)
+                .Any(existing => claim.Courses.Any(course =>
+                    ((!string.IsNullOrWhiteSpace(course.CourseCode) &&
+                      string.Equals(existing.CourseCode, course.CourseCode, StringComparison.OrdinalIgnoreCase)) ||
+                     string.Equals(existing.Title, course.Title, StringComparison.OrdinalIgnoreCase)) &&
+                    existing.TuitionPaid == course.TuitionPaid &&
+                    existing.MandatoryFeesPaid == course.MandatoryFeesPaid));
+            if (duplicate)
+            {
+                throw new InvalidOperationException("This claim includes an expense already listed on another claim for the same term.");
+            }
+
+            if (previousStatus == ClaimStatus.ReturnedByManager)
+            {
+                claim.Status = ClaimStatus.SubmittedToManager;
+                claim.ActionNeeded = "Manager review";
+            }
+            else if (previousStatus == ClaimStatus.ReturnedByBenefits && !claim.RequiresManagerReview)
+            {
+                claim.Status = ClaimStatus.AwaitingBenefits;
+                claim.ActionNeeded = "HR Benefits review";
+            }
+            else
+            {
+                claim.Status = ClaimStatus.SubmittedToManager;
+                claim.ActionNeeded = "Manager review";
+            }
+
+            claim.ReturnReason = null;
+            claim.PaymentEvidenceVerified = false;
+            claim.CompletionEvidenceVerified = false;
+            claim.RequiresManagerReview = false;
+            AddEvent(claim, actor, "Submitted claim");
+            await SaveAsync();
+            return Clone(claim);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<TuitionClaim> ReviewByManagerAsync(string id, string action, string reason, string actor)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            var claim = Find(id);
+            if (claim.Status != ClaimStatus.SubmittedToManager)
+            {
+                throw new InvalidOperationException("This claim is not waiting for manager review.");
+            }
+
+            if (action is "return" or "decline" && string.IsNullOrWhiteSpace(reason))
+            {
+                throw new InvalidOperationException("Provide a reason for returning or declining a claim.");
+            }
+
+            if (action == "endorse")
+            {
+                claim.Status = ClaimStatus.AwaitingBenefits;
+                claim.ActionNeeded = "HR Benefits review";
+                AddEvent(claim, actor, "Endorsed educational purpose", reason);
+            }
+            else if (action == "return")
+            {
+                claim.Status = ClaimStatus.ReturnedByManager;
+                claim.ReturnReason = reason.Trim();
+                claim.ActionNeeded = "Employee correction";
+                AddEvent(claim, actor, "Returned for correction", reason.Trim());
+            }
+            else if (action == "decline")
+            {
+                claim.Status = ClaimStatus.Denied;
+                claim.DecisionReason = reason.Trim();
+                claim.ActionNeeded = null;
+                AddEvent(claim, actor, "Declined claim", reason.Trim());
+            }
+            else
+            {
+                throw new InvalidOperationException("Choose endorse, return, or decline.");
+            }
+
+            await SaveAsync();
+            return Clone(claim);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<TuitionClaim> ReviewByBenefitsAsync(
+        string id,
+        string action,
+        bool paymentVerified,
+        bool completionVerified,
+        decimal[]? verifiedCosts,
+        string reason,
+        string actor)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            var claim = Find(id);
+            if (claim.Status != ClaimStatus.AwaitingBenefits)
+            {
+                throw new InvalidOperationException("This claim is not waiting for HR Benefits review.");
+            }
+
+            if (action is "return" or "deny" && string.IsNullOrWhiteSpace(reason))
+            {
+                throw new InvalidOperationException("Provide a reason for returning or denying a claim.");
+            }
+
+            if (action == "return")
+            {
+                claim.PaymentEvidenceVerified = paymentVerified;
+                claim.CompletionEvidenceVerified = completionVerified;
+                claim.Status = ClaimStatus.ReturnedByBenefits;
+                claim.ReturnReason = reason.Trim();
+                claim.ActionNeeded = "Employee correction";
+                AddEvent(claim, actor, "Returned for correction", reason.Trim());
+            }
+            else if (action == "deny")
+            {
+                claim.PaymentEvidenceVerified = paymentVerified;
+                claim.CompletionEvidenceVerified = completionVerified;
+                claim.Status = ClaimStatus.Denied;
+                claim.DecisionReason = reason.Trim();
+                claim.ActionNeeded = null;
+                AddEvent(claim, actor, "Denied claim", reason.Trim());
+            }
+            else if (action == "approve")
+            {
+                if (!paymentVerified || !completionVerified)
+                {
+                    throw new InvalidOperationException("Verify proof of payment and passing-grade evidence before approving.");
+                }
+
+                if (verifiedCosts is null || verifiedCosts.Length != claim.Courses.Count)
+                {
+                    throw new InvalidOperationException("Enter a verified eligible amount for every course before approving.");
+                }
+
+                for (var index = 0; index < claim.Courses.Count; index++)
+                {
+                    var course = claim.Courses[index];
+                    var verifiedCost = verifiedCosts[index];
+                    if (verifiedCost < 0 || verifiedCost > course.CalculatedEligibleAmount ||
+                        (!course.HasQualifyingGrade && verifiedCost != 0))
+                    {
+                        throw new InvalidOperationException($"The verified amount for {course.Title} must be between $0 and its eligible cost, and must be $0 when the grade does not qualify.");
+                    }
+                }
+
+                for (var index = 0; index < claim.Courses.Count; index++)
+                {
+                    claim.Courses[index].VerifiedEligibleAmount = verifiedCosts[index];
+                }
+
+                var estimate = CalculateEstimate(claim);
+                claim.PaymentEvidenceVerified = paymentVerified;
+                claim.CompletionEvidenceVerified = completionVerified;
+                if (estimate.PotentialApproval <= 0)
+                {
+                    claim.Status = ClaimStatus.Denied;
+                    claim.DecisionReason = string.IsNullOrWhiteSpace(reason)
+                        ? estimate.EligibleAmount <= 0
+                            ? "No eligible costs remain after course and evidence review."
+                            : "No unused term or annual benefit allowance remains."
+                        : reason.Trim();
+                    claim.ActionNeeded = null;
+                    AddEvent(claim, actor, "Denied claim", claim.DecisionReason);
+                }
+                else
+                {
+                    claim.Status = ClaimStatus.ApprovedAwaitingPayment;
+                    claim.ApprovedAmount = estimate.PotentialApproval;
+                    claim.ApprovedAt = DateTime.UtcNow;
+                    claim.ActionNeeded = "Payroll payment confirmation";
+                    claim.DecisionReason = BuildApprovalReason(claim, estimate, reason);
+                    AddEvent(claim, actor, "Approved claim", claim.DecisionReason);
+                }
+            }
+            else
+            {
+                throw new InvalidOperationException("Choose approve, return, or deny.");
+            }
+
+            await SaveAsync();
+            return Clone(claim);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<TuitionClaim> RecordPaymentAsync(
+        string id,
+        decimal amount,
+        DateOnly? paymentDate,
+        string reference,
+        string issue,
+        string actor)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            var claim = Find(id);
+            if (claim.Status != ClaimStatus.ApprovedAwaitingPayment)
+            {
+                throw new InvalidOperationException("Only approved claims awaiting payment can be reconciled.");
+            }
+
+            if (string.IsNullOrWhiteSpace(issue))
+            {
+                if (amount <= 0 || amount != claim.ApprovedAmount)
+                {
+                    throw new InvalidOperationException("Enter the full approved amount to confirm payment.");
+                }
+
+                if (paymentDate is null || string.IsNullOrWhiteSpace(reference))
+                {
+                    throw new InvalidOperationException("Enter the payment date and payroll reference.");
+                }
+
+                claim.PaidAmount = amount;
+                claim.PaidAt = paymentDate.Value.ToDateTime(TimeOnly.MinValue);
+                claim.PaymentReference = reference.Trim();
+                claim.PaymentIssue = null;
+                claim.Status = ClaimStatus.Paid;
+                claim.ActionNeeded = null;
+                AddEvent(claim, actor, "Confirmed payment", $"${amount:N2} on {paymentDate:yyyy-MM-dd}; reference {reference.Trim()}");
+            }
+            else
+            {
+                claim.PaymentIssue = issue.Trim();
+                claim.ActionNeeded = "Payroll follow-up";
+                AddEvent(claim, actor, "Payment issue recorded", issue.Trim());
+            }
+
+            await SaveAsync();
+            return Clone(claim);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<ApprovalEstimate> GetApprovalEstimateAsync(string id)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            return CalculateEstimate(Find(id));
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<(string Path, string FileName)?> GetDocumentAsync(string claimId, string documentId)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            var document = Find(claimId).Documents.FirstOrDefault(item => item.Id == documentId);
+            if (document?.StorageName is null)
+            {
+                return null;
+            }
+
+            return (Path.Combine(_documentPath, document.StorageName), document.FileName);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private ApprovalEstimate CalculateEstimate(TuitionClaim claim)
+    {
+        var benefitYear = claim.TermEnd?.Year;
+        var approvedClaims = _claims.Where(item =>
+            item.Id != claim.Id &&
+            item.EmployeeId == claim.EmployeeId &&
+            item.ApprovedAmount.HasValue &&
+            item.Status is ClaimStatus.ApprovedAwaitingPayment or ClaimStatus.Paid);
+        var annualUsed = benefitYear is null
+            ? 0
+            : approvedClaims
+                .Where(item => item.TermEnd?.Year == benefitYear)
+                .Sum(item => item.ApprovedAmount!.Value);
+        var termUsed = approvedClaims
+            .Where(item =>
+                item.AcademicTerm == claim.AcademicTerm &&
+                item.TermStart == claim.TermStart &&
+                item.TermEnd == claim.TermEnd)
+            .Sum(item => item.ApprovedAmount!.Value);
+        var termAvailable = Math.Max(0, TermLimit - termUsed);
+        var annualAvailable = Math.Max(0, AnnualLimit - annualUsed);
+        return new ApprovalEstimate(
+            claim.EligibleAmount,
+            termUsed,
+            annualUsed,
+            termAvailable,
+            annualAvailable,
+            Math.Min(claim.EligibleAmount, Math.Min(termAvailable, annualAvailable)));
+    }
+
+    private static string BuildApprovalReason(TuitionClaim claim, ApprovalEstimate estimate, string reason)
+    {
+        var explanation = estimate.PotentialApproval < estimate.EligibleAmount
+            ? $"Approved eligible costs of ${estimate.EligibleAmount:N2}, limited to ${estimate.PotentialApproval:N2} by remaining term or annual allowance."
+            : estimate.EligibleAmount < claim.RequestedAmount
+                ? $"Approved ${estimate.PotentialApproval:N2} of ${claim.RequestedAmount:N2} claimed; some costs or courses were not eligible."
+                : $"Approved ${estimate.PotentialApproval:N2}.";
+        return string.IsNullOrWhiteSpace(reason) ? explanation : $"{explanation} Reviewer note: {reason.Trim()}";
+    }
+
+    private async Task SaveAsync()
+    {
+        var temporaryPath = $"{_dataPath}.tmp";
+        await File.WriteAllTextAsync(temporaryPath, JsonSerializer.Serialize(_claims, _jsonOptions));
+        File.Move(temporaryPath, _dataPath, true);
+    }
+
+    private TuitionClaim Find(string id) =>
+        _claims.FirstOrDefault(item => item.Id == id)
+        ?? throw new InvalidOperationException("The requested claim could not be found.");
+
+    private static bool HasSubstantiveChanges(TuitionClaim current, TuitionClaim input) =>
+        current.WorkPurpose != input.WorkPurpose ||
+        current.Courses.Count != input.Courses.Count ||
+        current.Courses.Zip(input.Courses).Any(pair =>
+            pair.First.CourseCode != pair.Second.CourseCode ||
+            pair.First.Title != pair.Second.Title ||
+            pair.First.TuitionPaid != pair.Second.TuitionPaid ||
+            pair.First.MandatoryFeesPaid != pair.Second.MandatoryFeesPaid ||
+            pair.First.ExcludedCosts != pair.Second.ExcludedCosts ||
+            pair.First.ScholarshipsAndDiscounts != pair.Second.ScholarshipsAndDiscounts ||
+            pair.First.Grade != pair.Second.Grade);
+
+    private static void AddEvent(TuitionClaim claim, string actor, string action, string? reason = null) =>
+        claim.History.Add(new ClaimEvent
+        {
+            At = DateTime.UtcNow,
+            Actor = actor,
+            Action = action,
+            Reason = reason
+        });
+
+    private static int ReferenceNumber(string reference) =>
+        reference.StartsWith("TR-", StringComparison.OrdinalIgnoreCase) &&
+        int.TryParse(reference.AsSpan(3), out var number)
+            ? number
+            : 1000;
+
+    private TuitionClaim Clone(TuitionClaim claim) =>
+        JsonSerializer.Deserialize<TuitionClaim>(JsonSerializer.Serialize(claim, _jsonOptions), _jsonOptions)!;
+
+    private static List<TuitionClaim> CreateSampleClaims()
+    {
+        var jordan = SampleClaim(
+            "TR-1041", "MP-1001", "Jordan Ellis", "Data Services", "Dana Brooks",
+            "Prairie State University", "Fall 2026", new DateOnly(2026, 8, 24), new DateOnly(2026, 12, 18),
+            "Build data analysis and project planning skills for the department's reporting modernization.",
+            ClaimStatus.SubmittedToManager,
+            [
+                new CourseCharge { CourseCode = "DA-210", Title = "Data Analytics", TuitionPaid = 2100, Grade = "A" },
+                new CourseCharge { CourseCode = "PM-305", Title = "Project Management", TuitionPaid = 1450, MandatoryFeesPaid = 150, Grade = "B+" }
+            ],
+            null);
+        jordan.Documents =
+        [
+            SampleDocument("Payment", "Fall 2026 itemized tuition receipt", "Payment amount shown for both courses."),
+            SampleDocument("Completion", "Fall 2026 grade report", "Passing grades shown for both courses.")
+        ];
+        jordan.SubmittedAt = new DateTime(2026, 12, 20, 15, 30, 0, DateTimeKind.Utc);
+        jordan.WasSubmittedTimely = true;
+        jordan.ActionNeeded = "Manager review";
+        jordan.History.Add(new ClaimEvent { At = jordan.SubmittedAt.Value, Actor = "Jordan Ellis", Action = "Submitted claim" });
+
+        var alex = SampleClaim(
+            "TR-1042", "MP-1002", "Alex Vega", "Operations", "Dana Brooks",
+            "West Ridge College", "Fall 2026", new DateOnly(2026, 8, 24), new DateOnly(2026, 12, 18),
+            "Use advanced operations coursework in the employee's development plan.",
+            ClaimStatus.AwaitingBenefits,
+            [new CourseCharge { CourseCode = "OPS-410", Title = "Operations Strategy", TuitionPaid = 4500, Grade = "A-" }],
+            null);
+        alex.Documents =
+        [
+            SampleDocument("Payment", "Operations Strategy receipt", "Itemized paid receipt."),
+            SampleDocument("Completion", "Operations Strategy grade report", "Passing grade.")
+        ];
+        alex.PaymentEvidenceVerified = true;
+        alex.CompletionEvidenceVerified = true;
+        alex.WasSubmittedTimely = true;
+        alex.SubmittedAt = new DateTime(2026, 12, 20, 16, 0, 0, DateTimeKind.Utc);
+        alex.ActionNeeded = "HR Benefits review";
+        alex.History.Add(new ClaimEvent { At = alex.SubmittedAt.Value, Actor = "Alex Vega", Action = "Submitted claim" });
+        alex.History.Add(new ClaimEvent { At = alex.SubmittedAt.Value.AddHours(2), Actor = "Dana Brooks", Action = "Endorsed educational purpose" });
+
+        var morgan = SampleClaim(
+            "TR-1043", "MP-1003", "Morgan Shaw", "Engineering", "Samir Patel",
+            "Central Plains University", "Fall 2026", new DateOnly(2026, 8, 24), new DateOnly(2026, 12, 18),
+            "Improve technical writing for engineering project documentation.",
+            ClaimStatus.AwaitingBenefits,
+            [new CourseCharge { CourseCode = "EN-220", Title = "Technical Writing", TuitionPaid = 1700, Grade = "B" }],
+            null);
+        morgan.Documents =
+        [
+            SampleDocument("Payment", "Technical Writing receipt", "Receipt does not show that the bill was paid."),
+            SampleDocument("Completion", "Technical Writing grade report", "Passing grade.")
+        ];
+        morgan.WasSubmittedTimely = true;
+        morgan.SubmittedAt = new DateTime(2026, 12, 20, 14, 0, 0, DateTimeKind.Utc);
+        morgan.ActionNeeded = "HR Benefits review";
+        morgan.History.Add(new ClaimEvent { At = morgan.SubmittedAt.Value, Actor = "Morgan Shaw", Action = "Submitted claim" });
+
+        var alexSpring = PaidSample(
+            "TR-1030", "MP-1002", "Alex Vega", "Operations", "Dana Brooks",
+            "West Ridge College", "Spring 2026", new DateOnly(2026, 1, 12), new DateOnly(2026, 5, 15), 3000);
+        var alexSummer = PaidSample(
+            "TR-1035", "MP-1002", "Alex Vega", "Operations", "Dana Brooks",
+            "West Ridge College", "Summer 2026", new DateOnly(2026, 5, 25), new DateOnly(2026, 8, 14), 2300);
+        var alexPriorFall = PaidSample(
+            "TR-1038", "MP-1002", "Alex Vega", "Operations", "Dana Brooks",
+            "West Ridge College", "Fall 2026", new DateOnly(2026, 8, 24), new DateOnly(2026, 12, 18), 1200);
+        var taylor = SampleClaim(
+            "TR-1044", "MP-1004", "Taylor Quinn", "Finance", "Dana Brooks",
+            "Lakeside University", "Fall 2026", new DateOnly(2026, 8, 24), new DateOnly(2026, 12, 18),
+            "Complete accounting coursework aligned with the finance development plan.",
+            ClaimStatus.ApprovedAwaitingPayment,
+            [new CourseCharge { CourseCode = "AC-201", Title = "Financial Accounting", TuitionPaid = 980, Grade = "A" }],
+            980);
+        taylor.Documents =
+        [
+            SampleDocument("Payment", "Financial Accounting receipt", "Sample paid receipt."),
+            SampleDocument("Completion", "Financial Accounting grade report", "Sample passing grade.")
+        ];
+        taylor.PaymentEvidenceVerified = true;
+        taylor.CompletionEvidenceVerified = true;
+        taylor.ApprovedAt = new DateTime(2026, 12, 22, 16, 0, 0, DateTimeKind.Utc);
+        taylor.ActionNeeded = "Payroll payment confirmation";
+        taylor.History.Add(new ClaimEvent { At = taylor.ApprovedAt.Value, Actor = "HR Benefits", Action = "Approved claim", Reason = "Approved $980.00." });
+
+        return [jordan, alex, morgan, alexSpring, alexSummer, alexPriorFall, taylor];
+    }
+
+    private static TuitionClaim PaidSample(
+        string reference,
+        string employeeId,
+        string employeeName,
+        string department,
+        string manager,
+        string school,
+        string term,
+        DateOnly termStart,
+        DateOnly termEnd,
+        decimal amount)
+    {
+        var claim = SampleClaim(
+            reference, employeeId, employeeName, department, manager, school, term, termStart, termEnd,
+            "Prior approved reimbursement.", ClaimStatus.Paid,
+            [new CourseCharge { Title = "Completed course", TuitionPaid = amount, Grade = "B" }],
+            amount);
+        claim.PaidAmount = amount;
+        claim.PaidAt = new DateTime(termEnd.Year, termEnd.Month, Math.Min(termEnd.Day + 15, DateTime.DaysInMonth(termEnd.Year, termEnd.Month)), 0, 0, 0, DateTimeKind.Utc);
+        claim.PaymentReference = $"PAY-{reference}";
+        return claim;
+    }
+
+    private static TuitionClaim SampleClaim(
+        string reference,
+        string employeeId,
+        string employeeName,
+        string department,
+        string manager,
+        string school,
+        string term,
+        DateOnly termStart,
+        DateOnly termEnd,
+        string purpose,
+        ClaimStatus status,
+        List<CourseCharge> courses,
+        decimal? approvedAmount)
+    {
+        var now = DateTime.UtcNow;
+        return new TuitionClaim
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Reference = reference,
+            EmployeeId = employeeId,
+            EmployeeName = employeeName,
+            Department = department,
+            ManagerName = manager,
+            HireDate = new DateOnly(2018, 6, 1),
+            EmployeeIsActive = true,
+            EmployeeIsFullTime = true,
+            School = school,
+            AcademicTerm = term,
+            TermStart = termStart,
+            TermEnd = termEnd,
+            WorkPurpose = purpose,
+            Status = status,
+            Courses = courses,
+            ApprovedAmount = approvedAmount,
+            CreatedAt = now
+        };
+    }
+
+    private static ClaimDocument SampleDocument(string kind, string fileName, string note) =>
+        new()
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Kind = kind,
+            FileName = fileName,
+            Note = note,
+            IsSample = true
+        };
+}
