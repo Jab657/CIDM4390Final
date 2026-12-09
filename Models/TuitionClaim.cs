@@ -1,0 +1,117 @@
+using System.Text.Json.Serialization;
+
+namespace CIDM4390Final.Models;
+
+public enum ClaimStatus
+{
+    Draft,
+    SubmittedToManager,
+    ReturnedByManager,
+    AwaitingBenefits,
+    ReturnedByBenefits,
+    ApprovedAwaitingPayment,
+    Paid,
+    Denied
+}
+
+public sealed class TuitionClaim
+{
+    public string Id { get; set; } = "";
+    public string Reference { get; set; } = "";
+    public string EmployeeId { get; set; } = "";
+    public string EmployeeName { get; set; } = "";
+    public string Department { get; set; } = "";
+    public string ManagerName { get; set; } = "";
+    public DateOnly HireDate { get; set; }
+    public bool EmployeeIsActive { get; set; } = true;
+    public bool EmployeeIsFullTime { get; set; } = true;
+    public string School { get; set; } = "";
+    public string AcademicTerm { get; set; } = "";
+    public DateOnly? TermStart { get; set; }
+    public DateOnly? TermEnd { get; set; }
+    public string WorkPurpose { get; set; } = "";
+    public ClaimStatus Status { get; set; }
+    public List<CourseCharge> Courses { get; set; } = [];
+    public List<ClaimDocument> Documents { get; set; } = [];
+    public List<ClaimEvent> History { get; set; } = [];
+    public DateTime CreatedAt { get; set; }
+    public DateTime? SubmittedAt { get; set; }
+    public DateTime? ApprovedAt { get; set; }
+    public DateTime? PaidAt { get; set; }
+    public decimal? ApprovedAmount { get; set; }
+    public decimal PaidAmount { get; set; }
+    public string? PaymentReference { get; set; }
+    public string? PaymentIssue { get; set; }
+    public string? ReturnReason { get; set; }
+    public string? DecisionReason { get; set; }
+    public string? ActionNeeded { get; set; }
+    public bool PaymentEvidenceVerified { get; set; }
+    public bool CompletionEvidenceVerified { get; set; }
+    public bool WasSubmittedTimely { get; set; }
+    public bool RequiresManagerReview { get; set; }
+
+    [JsonIgnore]
+    public decimal RequestedAmount => Courses.Sum(course => course.RequestedAmount);
+
+    [JsonIgnore]
+    public decimal EligibleAmount => Courses
+        .Where(course => course.HasQualifyingGrade)
+        .Sum(course => course.EligibleAmount);
+}
+
+public sealed class CourseCharge
+{
+    public string CourseCode { get; set; } = "";
+    public string Title { get; set; } = "";
+    public decimal TuitionPaid { get; set; }
+    public decimal MandatoryFeesPaid { get; set; }
+    public decimal ExcludedCosts { get; set; }
+    public decimal ScholarshipsAndDiscounts { get; set; }
+    public decimal? VerifiedEligibleAmount { get; set; }
+    public string Grade { get; set; } = "";
+
+    [JsonIgnore]
+    public decimal RequestedAmount =>
+        Math.Max(0, TuitionPaid + MandatoryFeesPaid + ExcludedCosts - ScholarshipsAndDiscounts);
+
+    [JsonIgnore]
+    public decimal CalculatedEligibleAmount =>
+        Math.Max(0, TuitionPaid + MandatoryFeesPaid - ScholarshipsAndDiscounts);
+
+    [JsonIgnore]
+    public bool HasQualifyingGrade =>
+        new[] { "A", "A-", "B+", "B", "B-", "C+", "C", "PASS" }
+            .Contains(Grade.Trim(), StringComparer.OrdinalIgnoreCase);
+
+    [JsonIgnore]
+    public decimal EligibleAmount =>
+        !HasQualifyingGrade
+            ? 0
+            : Math.Clamp(VerifiedEligibleAmount ?? CalculatedEligibleAmount, 0, CalculatedEligibleAmount);
+}
+
+public sealed class ClaimDocument
+{
+    public string Id { get; set; } = "";
+    public string Kind { get; set; } = "";
+    public string FileName { get; set; } = "";
+    public string? StorageName { get; set; }
+    public string? Note { get; set; }
+    public bool IsSample { get; set; }
+}
+
+public sealed class ClaimEvent
+{
+    public DateTime At { get; set; }
+    public string Actor { get; set; } = "";
+    public string Action { get; set; } = "";
+    public string? Reason { get; set; }
+}
+
+public sealed record ApprovalEstimate(
+    decimal EligibleAmount,
+    decimal TermUsed,
+    decimal AnnualUsed,
+    decimal TermAvailable,
+    decimal AnnualAvailable,
+    decimal PotentialApproval);

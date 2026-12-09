@@ -47,12 +47,17 @@ public class AppFactory : WebApplicationFactory<Program>
     /// Does nothing if the username is already taken, so theory rows can share one User.
     /// Use a username unique to the test: the database is shared by every test in the class.
     /// </summary>
-    public async Task AddUserAsync(string username, string password, Role? role)
+    public async Task AddUserAsync(
+        string username,
+        string password,
+        Role? role,
+        string? employeeId = null,
+        string? employeeName = null)
     {
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>();
-        await DevelopmentData.AddUserIfMissingAsync(db, hasher, username, password, role);
+        await DevelopmentData.AddUserIfMissingAsync(db, hasher, username, password, role, employeeId, employeeName);
     }
 
     protected override void Dispose(bool disposing)

@@ -46,12 +46,21 @@ public class LoginModel(UserCredentials credentials, ILogger<LoginModel> logger)
             return Page();
         }
 
-        var identity = new ClaimsIdentity(
-            [
-                new Claim(ClaimTypes.Name, user.Username),
-                new Claim(ClaimTypes.Role, user.Role!.Value.ToString()),
-            ],
-            CookieAuthenticationDefaults.AuthenticationScheme);
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.Name, user.Username),
+            new(ClaimTypes.Role, user.Role!.Value.ToString()),
+        };
+        if (!string.IsNullOrWhiteSpace(user.EmployeeId))
+        {
+            claims.Add(new(AppClaimTypes.EmployeeId, user.EmployeeId));
+        }
+        if (!string.IsNullOrWhiteSpace(user.EmployeeName))
+        {
+            claims.Add(new(AppClaimTypes.EmployeeName, user.EmployeeName));
+        }
+
+        var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
         await HttpContext.SignInAsync(new ClaimsPrincipal(identity));
 
         // Only back into their own Portal: a return URL for anywhere else falls back to the Dashboard.
