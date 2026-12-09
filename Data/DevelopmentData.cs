@@ -24,6 +24,9 @@ public static class DevelopmentData
 
         var standard = config.GetSection("DevelopmentUsers:Standard");
         await AddUserIfMissingAsync(db, hasher, Required(standard, "Username"), Required(standard, "Password"), Role.Standard);
+
+        var noRole = config.GetSection("DevelopmentUsers:NoRole");
+        await AddUserIfMissingAsync(db, hasher, Required(noRole, "Username"), Required(noRole, "Password"), role: null);
     }
 
     /// <summary>

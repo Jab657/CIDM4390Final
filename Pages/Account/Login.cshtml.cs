@@ -11,6 +11,8 @@ namespace CIDM4390Final.Pages.Account;
 public class LoginModel(UserCredentials credentials, ILogger<LoginModel> logger) : PageModel
 {
     private const string InvalidCredentialsMessage = "Invalid username or password.";
+    private const string NoRoleMessage =
+        "Your account does not have a role assigned. Please contact an administrator.";
 
     [BindProperty]
     public string Username { get; set; } = "";
@@ -38,8 +40,9 @@ public class LoginModel(UserCredentials credentials, ILogger<LoginModel> logger)
         var portal = PortalSelection.PortalFor(user.Role);
         if (portal is null)
         {
-            // Interim: ticket 05 gives a User with no Role their own message and logs it. No cookie either way.
-            ErrorMessage = InvalidCredentialsMessage;
+            // Valid credentials but nowhere to send them: no cookie, so no half-signed-in session.
+            logger.LogWarning("Sign-in refused for username {Username}: the User has no Role", user.Username);
+            ErrorMessage = NoRoleMessage;
             return Page();
         }
 
