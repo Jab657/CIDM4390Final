@@ -17,6 +17,7 @@ public sealed class TuitionClaimStore
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly string _dataPath;
     private readonly string _documentPath;
+    private readonly TimeProvider _clock;
     private readonly JsonSerializerOptions _jsonOptions = new()
     {
         WriteIndented = true,
@@ -24,9 +25,16 @@ public sealed class TuitionClaimStore
     };
     private List<TuitionClaim> _claims = [];
 
-    public TuitionClaimStore(IWebHostEnvironment environment)
+    /// <summary>Configuration key for the folder holding the claims file and stored documents.</summary>
+    public const string DataFolderSetting = "ClaimStore:DataFolder";
+
+    public TuitionClaimStore(IConfiguration configuration, IWebHostEnvironment environment, TimeProvider clock)
     {
-        var dataDirectory = Path.Combine(environment.ContentRootPath, "App_Data");
+        _clock = clock;
+        // A relative setting is relative to the app's content root, like the default.
+        var dataDirectory = Path.Combine(
+            environment.ContentRootPath,
+            configuration[DataFolderSetting] is { Length: > 0 } configured ? configured : "App_Data");
         _dataPath = Path.Combine(dataDirectory, "claims.json");
         _documentPath = Path.Combine(dataDirectory, "documents");
     }
@@ -109,7 +117,7 @@ public sealed class TuitionClaimStore
                     .DefaultIfEmpty(1000)
                     .Max();
                 claim.Reference = $"TR-{previousReference + 1}";
-                claim.CreatedAt = DateTime.UtcNow;
+                claim.CreatedAt = UtcNow;
                 claim.Status = ClaimStatus.Draft;
                 claim.History = [];
                 claim.Documents = [];
@@ -241,7 +249,7 @@ public sealed class TuitionClaimStore
             }
 
             var previousStatus = claim.Status;
-            var now = DateTime.UtcNow;
+            var now = UtcNow;
             var termEnd = claim.TermEnd.Value;
             if (previousStatus == ClaimStatus.Draft)
             {
@@ -450,7 +458,7 @@ public sealed class TuitionClaimStore
                 {
                     claim.Status = ClaimStatus.ApprovedAwaitingPayment;
                     claim.ApprovedAmount = estimate.PotentialApproval;
-                    claim.ApprovedAt = DateTime.UtcNow;
+                    claim.ApprovedAt = UtcNow;
                     claim.ActionNeeded = "Payroll payment confirmation";
                     claim.DecisionReason = BuildApprovalReason(claim, estimate, reason);
                     AddEvent(claim, actor, "Approved claim", claim.DecisionReason);
@@ -618,10 +626,12 @@ public sealed class TuitionClaimStore
             pair.First.ScholarshipsAndDiscounts != pair.Second.ScholarshipsAndDiscounts ||
             pair.First.Grade != pair.Second.Grade);
 
-    private static void AddEvent(TuitionClaim claim, string actor, string action, string? reason = null) =>
+    private DateTime UtcNow => _clock.GetUtcNow().UtcDateTime;
+
+    private void AddEvent(TuitionClaim claim, string actor, string action, string? reason = null) =>
         claim.History.Add(new ClaimEvent
         {
-            At = DateTime.UtcNow,
+            At = UtcNow,
             Actor = actor,
             Action = action,
             Reason = reason
@@ -636,7 +646,7 @@ public sealed class TuitionClaimStore
     private TuitionClaim Clone(TuitionClaim claim) =>
         JsonSerializer.Deserialize<TuitionClaim>(JsonSerializer.Serialize(claim, _jsonOptions), _jsonOptions)!;
 
-    private static List<TuitionClaim> CreateSampleClaims()
+    private List<TuitionClaim> CreateSampleClaims()
     {
         var jordan = SampleClaim(
             "TR-1041", "MP-1001", "Jordan Ellis", "Data Services", "Dana Brooks",
@@ -725,7 +735,7 @@ public sealed class TuitionClaimStore
         return [jordan, alex, morgan, alexSpring, alexSummer, alexPriorFall, taylor];
     }
 
-    private static TuitionClaim PaidSample(
+    private TuitionClaim PaidSample(
         string reference,
         string employeeId,
         string employeeName,
@@ -748,7 +758,7 @@ public sealed class TuitionClaimStore
         return claim;
     }
 
-    private static TuitionClaim SampleClaim(
+    private TuitionClaim SampleClaim(
         string reference,
         string employeeId,
         string employeeName,
@@ -763,7 +773,7 @@ public sealed class TuitionClaimStore
         List<CourseCharge> courses,
         decimal? approvedAmount)
     {
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         return new TuitionClaim
         {
             Id = Guid.NewGuid().ToString("N"),

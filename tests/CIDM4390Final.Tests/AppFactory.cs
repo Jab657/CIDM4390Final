@@ -1,22 +1,29 @@
 using CIDM4390Final.Data;
 using CIDM4390Final.Domain;
+using CIDM4390Final.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
 namespace CIDM4390Final.Tests;
 
 /// <summary>
-/// Runs the real app in memory against its own throwaway SQLite database file.
-/// Each instance gets a fresh file, which is deleted when the factory is disposed.
+/// Runs the real app in memory against its own throwaway SQLite database file and Claim data folder.
+/// Each instance gets fresh ones, which are deleted when the factory is disposed.
 /// Share one per test class with <c>IClassFixture&lt;AppFactory&gt;</c>.
 /// </summary>
 public class AppFactory : WebApplicationFactory<Program>
 {
     private readonly string _databasePath =
         Path.Combine(Path.GetTempPath(), $"cidm4390-tests-{Guid.NewGuid():N}.db");
+
+    /// <summary>This factory's own Claim data folder (claims file and stored documents), deleted on dispose.</summary>
+    public string ClaimDataFolder { get; } =
+        Path.Combine(Path.GetTempPath(), $"cidm4390-tests-claims-{Guid.NewGuid():N}");
 
     // Pooling=False so no pooled connection keeps the file locked when Dispose deletes it (Windows).
     private string ConnectionString => $"Data Source={_databasePath};Pooling=False";
@@ -25,8 +32,20 @@ public class AppFactory : WebApplicationFactory<Program>
     {
         // UseSetting is visible to Program.cs before Build(), unlike ConfigureAppConfiguration.
         builder.UseSetting("ConnectionStrings:DefaultConnection", ConnectionString);
+        builder.UseSetting(TuitionClaimStore.DataFolderSetting, ClaimDataFolder);
         builder.ConfigureLogging(logging => logging.AddProvider(Logs));
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<TimeProvider>();
+            services.AddSingleton<TimeProvider>(Clock);
+        });
     }
+
+    /// <summary>
+    /// The app's clock. It stands still; set it to put "now" inside or outside a date rule.
+    /// The cookie's 30-minute idle timeout also reads it, since sign-in falls back to the app's <see cref="TimeProvider"/>.
+    /// </summary>
+    public TestClock Clock { get; } = new();
 
     /// <summary>Everything the app has logged since this factory started.</summary>
     public LogCapture Logs { get; } = new();
@@ -66,6 +85,10 @@ public class AppFactory : WebApplicationFactory<Program>
         if (disposing)
         {
             File.Delete(_databasePath);
+            if (Directory.Exists(ClaimDataFolder))
+            {
+                Directory.Delete(ClaimDataFolder, recursive: true);
+            }
         }
     }
 }
