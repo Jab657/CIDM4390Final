@@ -282,6 +282,237 @@ public partial class AdminReviewIntegrationTests(IsolatedClaimsAppFactory factor
         }
     }
 
+    [Fact]
+    public async Task Admin_Review_shows_TermUsed_and_AnnualUsed_alongside_TermAvailable_and_AnnualAvailable_and_lists_linked_prior_claims_excluding_current()
+    {
+        var store = factory.Services.GetRequiredService<TuitionClaimStore>();
+        var allClaims = await store.GetClaimsAsync();
+        var alexPending = allClaims.Single(c => c.Reference == "TR-1042");
+        var alexSpring = allClaims.Single(c => c.Reference == "TR-1030");
+        var alexSummer = allClaims.Single(c => c.Reference == "TR-1035");
+        var alexPriorFall = allClaims.Single(c => c.Reference == "TR-1038");
+        var jordanClaim = allClaims.Single(c => c.Reference == "TR-1041");
+
+        await factory.AddUserAsync("adm_usage_view", "adm-password-1", Role.Admin);
+        var adminClient = factory.CreateCookieClient();
+        await adminClient.SignInAsync("adm_usage_view", "adm-password-1");
+
+        var html = await adminClient.GetStringAsync($"/Admin/Review/{alexPending.Id}");
+
+        // 1. TermUsed & AnnualUsed alongside TermAvailable & AnnualAvailable
+        var estimateSection = AllowanceEstimateRegex().Match(html).Value;
+        Assert.NotEmpty(estimateSection);
+        var termCard = TermAllowanceRegex().Match(estimateSection).Value;
+        Assert.Contains("Term Used", termCard);
+        Assert.Contains("$1,200.00", termCard);
+        Assert.Contains("Term Available", termCard);
+        Assert.Contains("$2,800.00", termCard);
+
+        var annualCard = AnnualAllowanceRegex().Match(estimateSection).Value;
+        Assert.Contains("Annual Used", annualCard);
+        Assert.Contains("$6,500.00", annualCard);
+        Assert.Contains("Annual Available", annualCard);
+        Assert.Contains("$1,500.00", annualCard);
+        Assert.Contains("$1,500.00", estimateSection); // PotentialApproval
+
+        // 2. Prior claims list for same term and benefit year, with status and amounts
+        var priorSection = PriorClaimsRegex().Match(html).Value;
+        Assert.NotEmpty(priorSection);
+
+        Assert.Contains("TR-1038", priorSection);
+        Assert.Contains("Same term", priorSection);
+        Assert.Contains("TR-1035", priorSection);
+        Assert.Contains("TR-1030", priorSection);
+        Assert.Contains("Paid", priorSection);
+        Assert.Contains("$1,200.00", priorSection);
+        Assert.Contains("$2,300.00", priorSection);
+        Assert.Contains("$3,000.00", priorSection);
+
+        // 3. Each prior claim links to its detail view (and opens cleanly)
+        foreach (var prior in new[] { alexPriorFall, alexSummer, alexSpring })
+        {
+            Assert.Contains($"/Admin/Review/{prior.Id}", priorSection);
+            var priorResponse = await adminClient.GetAsync($"/Admin/Review/{prior.Id}");
+            Assert.Equal(HttpStatusCode.OK, priorResponse.StatusCode);
+            var priorHtml = await priorResponse.Content.ReadAsStringAsync();
+            Assert.Contains(prior.Reference, priorHtml);
+            Assert.DoesNotContain($"/Admin/Review/{prior.Id}", PriorClaimsRegex().Match(priorHtml).Value);
+        }
+
+        // 4. Excludes the claim currently under review (and other employees)
+        Assert.DoesNotContain(alexPending.Reference, priorSection);
+        Assert.DoesNotContain($"/Admin/Review/{alexPending.Id}", priorSection);
+        Assert.DoesNotContain(jordanClaim.Reference, priorSection);
+
+        // Empty state for employee with no prior claims in same term/benefit year also excludes current claim
+        var jordanHtml = await adminClient.GetStringAsync($"/Admin/Review/{jordanClaim.Id}");
+        var jordanPriorSection = PriorClaimsRegex().Match(jordanHtml).Value;
+        Assert.Contains("No prior claims for this employee in the same term or benefit year.", jordanPriorSection);
+        Assert.DoesNotContain(jordanClaim.Reference, jordanPriorSection);
+    }
+
+    [Fact]
+    public async Task Admin_Review_prior_claims_scopes_to_same_term_and_benefit_year_and_includes_pending_and_approved_claims()
+    {
+        var store = factory.Services.GetRequiredService<TuitionClaimStore>();
+        const string employeeId = "MP-7799";
+        const string employeeName = "Casey Mercer";
+
+        // Prior benefit year (2025): Paid $2,500 -> must NOT appear for 2026 review or count in 2026 AnnualUsed
+        var priorYearDraft = await store.SaveDraftAsync(new TuitionClaim
+        {
+            EmployeeId = employeeId,
+            EmployeeName = employeeName,
+            HireDate = new DateOnly(2020, 1, 1),
+            EmployeeIsActive = true,
+            EmployeeIsFullTime = true,
+            School = "State Tech",
+            AcademicTerm = "Fall 2025",
+            TermStart = new DateOnly(2025, 8, 25),
+            TermEnd = new DateOnly(2025, 12, 12),
+            WorkPurpose = "Prior year coursework",
+            Courses = [new CourseCharge { CourseCode = "CS-101", Title = "Foundations", TuitionPaid = 2500m, Grade = "A" }]
+        }, employeeName);
+        await using (var pay = new MemoryStream("pay"u8.ToArray()))
+            await store.AddEvidenceAsync(priorYearDraft.Id, ClaimDocument.ProofOfPayment, "pay25.pdf", pay, pay.Length, employeeName);
+        await using (var comp = new MemoryStream("comp"u8.ToArray()))
+            await store.AddEvidenceAsync(priorYearDraft.Id, ClaimDocument.CompletionRecord, "comp25.pdf", comp, comp.Length, employeeName);
+        var previousClock = factory.Clock.GetUtcNow();
+        try
+        {
+            factory.Clock.SetUtcNow(new DateTimeOffset(2025, 12, 20, 12, 0, 0, TimeSpan.Zero));
+            await store.SubmitAsync(priorYearDraft.Id, employeeName);
+            await store.ReviewByManagerAsync(priorYearDraft.Id, "endorse", "OK", "Dana Brooks");
+            await store.ReviewByAdminAsync(priorYearDraft.Id, "approve", true, true, [2500m], "OK", "HR Benefits");
+            await store.RecordPaymentAsync(priorYearDraft.Id, 2500m, new DateOnly(2026, 1, 10), "PAY-7799-25", "", "Payroll");
+
+            // Same benefit year (2026), earlier term (Spring 2026): ApprovedAwaitingPayment $1,400 -> included & counted in AnnualUsed
+            var springDraft = await store.SaveDraftAsync(new TuitionClaim
+            {
+                EmployeeId = employeeId,
+                EmployeeName = employeeName,
+                HireDate = new DateOnly(2020, 1, 1),
+                EmployeeIsActive = true,
+                EmployeeIsFullTime = true,
+                School = "State Tech",
+                AcademicTerm = "Spring 2026",
+                TermStart = new DateOnly(2026, 1, 12),
+                TermEnd = new DateOnly(2026, 5, 15),
+                WorkPurpose = "Spring coursework",
+                Courses = [new CourseCharge { CourseCode = "CS-201", Title = "Data Structures", TuitionPaid = 1400m, Grade = "A" }]
+            }, employeeName);
+            await using (var pay = new MemoryStream("pay"u8.ToArray()))
+                await store.AddEvidenceAsync(springDraft.Id, ClaimDocument.ProofOfPayment, "pay26s.pdf", pay, pay.Length, employeeName);
+            await using (var comp = new MemoryStream("comp"u8.ToArray()))
+                await store.AddEvidenceAsync(springDraft.Id, ClaimDocument.CompletionRecord, "comp26s.pdf", comp, comp.Length, employeeName);
+            factory.Clock.SetUtcNow(new DateTimeOffset(2026, 5, 20, 12, 0, 0, TimeSpan.Zero));
+            await store.SubmitAsync(springDraft.Id, employeeName);
+            await store.ReviewByManagerAsync(springDraft.Id, "endorse", "OK", "Dana Brooks");
+            await store.ReviewByAdminAsync(springDraft.Id, "approve", true, true, [1400m], "OK", "HR Benefits");
+
+            // Same term (Fall 2026), overlapping pending claim ($900) -> included for overlap visibility, 0 used
+            factory.Clock.SetUtcNow(new DateTimeOffset(2027, 1, 4, 12, 0, 0, TimeSpan.Zero));
+            var overlapDraft = await store.SaveDraftAsync(new TuitionClaim
+            {
+                EmployeeId = employeeId,
+                EmployeeName = employeeName,
+                HireDate = new DateOnly(2020, 1, 1),
+                EmployeeIsActive = true,
+                EmployeeIsFullTime = true,
+                School = "State Tech",
+                AcademicTerm = "Fall 2026",
+                TermStart = new DateOnly(2026, 8, 24),
+                TermEnd = new DateOnly(2026, 12, 11),
+                WorkPurpose = "Parallel Fall course",
+                Courses = [new CourseCharge { CourseCode = "CS-310", Title = "Distributed Systems", TuitionPaid = 900m, Grade = "B+" }]
+            }, employeeName);
+            await using (var pay = new MemoryStream("pay"u8.ToArray()))
+                await store.AddEvidenceAsync(overlapDraft.Id, ClaimDocument.ProofOfPayment, "pay26f1.pdf", pay, pay.Length, employeeName);
+            await using (var comp = new MemoryStream("comp"u8.ToArray()))
+                await store.AddEvidenceAsync(overlapDraft.Id, ClaimDocument.CompletionRecord, "comp26f1.pdf", comp, comp.Length, employeeName);
+            var overlapClaim = await store.SubmitAsync(overlapDraft.Id, employeeName);
+
+            // Same term (Fall 2026) unsubmitted Draft -> must NOT appear on reviewer screen
+            var unsubmittedDraft = await store.SaveDraftAsync(new TuitionClaim
+            {
+                EmployeeId = employeeId,
+                EmployeeName = employeeName,
+                HireDate = new DateOnly(2020, 1, 1),
+                EmployeeIsActive = true,
+                EmployeeIsFullTime = true,
+                School = "State Tech",
+                AcademicTerm = "Fall 2026",
+                TermStart = new DateOnly(2026, 8, 24),
+                TermEnd = new DateOnly(2026, 12, 11),
+                WorkPurpose = "Draft course",
+                Courses = [new CourseCharge { CourseCode = "CS-399", Title = "Draft Seminar", TuitionPaid = 400m, Grade = "A" }]
+            }, employeeName);
+
+            // Claim under review in Fall 2026 ($1,100)
+            var currentDraft = await store.SaveDraftAsync(new TuitionClaim
+            {
+                EmployeeId = employeeId,
+                EmployeeName = employeeName,
+                HireDate = new DateOnly(2020, 1, 1),
+                EmployeeIsActive = true,
+                EmployeeIsFullTime = true,
+                School = "State Tech",
+                AcademicTerm = "Fall 2026",
+                TermStart = new DateOnly(2026, 8, 24),
+                TermEnd = new DateOnly(2026, 12, 11),
+                WorkPurpose = "Primary Fall course",
+                Courses = [new CourseCharge { CourseCode = "CS-410", Title = "Cloud Architecture", TuitionPaid = 1100m, Grade = "A" }]
+            }, employeeName);
+            await using (var pay = new MemoryStream("pay"u8.ToArray()))
+                await store.AddEvidenceAsync(currentDraft.Id, ClaimDocument.ProofOfPayment, "pay26f2.pdf", pay, pay.Length, employeeName);
+            await using (var comp = new MemoryStream("comp"u8.ToArray()))
+                await store.AddEvidenceAsync(currentDraft.Id, ClaimDocument.CompletionRecord, "comp26f2.pdf", comp, comp.Length, employeeName);
+            var currentClaim = await store.SubmitAsync(currentDraft.Id, employeeName);
+
+            await factory.AddUserAsync("adm_scope_test", "adm-password-1", Role.Admin);
+            var adminClient = factory.CreateCookieClient();
+            await adminClient.SignInAsync("adm_scope_test", "adm-password-1");
+
+            var html = await adminClient.GetStringAsync($"/Admin/Review/{currentClaim.Id}");
+
+            var estimateSection = AllowanceEstimateRegex().Match(html).Value;
+            Assert.Contains("$0.00", TermAllowanceRegex().Match(estimateSection).Value);
+            Assert.Contains("$4,000.00", TermAllowanceRegex().Match(estimateSection).Value);
+            Assert.Contains("$1,400.00", AnnualAllowanceRegex().Match(estimateSection).Value);
+            Assert.Contains("$6,600.00", AnnualAllowanceRegex().Match(estimateSection).Value);
+
+            var priorSection = PriorClaimsRegex().Match(html).Value;
+            Assert.Contains(springDraft.Reference, priorSection);
+            Assert.Contains("Approved", priorSection);
+            Assert.Contains("$1,400.00", priorSection);
+            Assert.Contains(overlapClaim.Reference, priorSection);
+            Assert.Contains("Manager Review", priorSection);
+            Assert.Contains("$900.00", priorSection);
+            Assert.Contains($"/Admin/Review/{springDraft.Id}", priorSection);
+            Assert.Contains($"/Admin/Review/{overlapClaim.Id}", priorSection);
+
+            Assert.DoesNotContain(currentClaim.Reference, priorSection);
+            Assert.DoesNotContain(priorYearDraft.Reference, priorSection);
+            Assert.DoesNotContain(unsubmittedDraft.Reference, priorSection);
+        }
+        finally
+        {
+            factory.Clock.SetUtcNow(previousClock);
+        }
+    }
+
     [GeneratedRegex("""name="__RequestVerificationToken" type="hidden" value="([^"]+)" """)]
     private static partial Regex AntiforgeryToken();
+
+    [GeneratedRegex("""<section[^>]*data-allowance-estimate.*?</section>""", RegexOptions.Singleline)]
+    private static partial Regex AllowanceEstimateRegex();
+
+    [GeneratedRegex("""data-term-allowance.*?(?=data-annual-allowance)""", RegexOptions.Singleline)]
+    private static partial Regex TermAllowanceRegex();
+
+    [GeneratedRegex("""data-annual-allowance.*?</section>""", RegexOptions.Singleline)]
+    private static partial Regex AnnualAllowanceRegex();
+
+    [GeneratedRegex("""<section[^>]*data-prior-claims.*?</section>""", RegexOptions.Singleline)]
+    private static partial Regex PriorClaimsRegex();
 }

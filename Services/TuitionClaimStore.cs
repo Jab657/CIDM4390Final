@@ -1,10 +1,11 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using CIDM4390Final.Models;
 
 namespace CIDM4390Final.Services;
 
-public sealed class TuitionClaimStore
+public sealed partial class TuitionClaimStore
 {
     public const decimal TermLimit = 4000m;
     public const decimal AnnualLimit = 8000m;
@@ -751,6 +752,38 @@ public sealed class TuitionClaimStore
         }
     }
 
+    /// <summary>
+    /// Returns the employee's other non-draft claims in the same academic term or benefit year,
+    /// excluding the claim under review.
+    /// </summary>
+    public async Task<IReadOnlyList<TuitionClaim>> GetPriorClaimsForReviewAsync(string id)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            var claim = Find(id);
+            var benefitYear = GetBenefitYear(claim);
+
+            return _claims
+                .Where(item =>
+                    item.Id != claim.Id &&
+                    item.IsFiledBy(claim.EmployeeId) &&
+                    item.Status != ClaimStatus.Draft &&
+                    (IsSameTerm(item, claim) ||
+                     (benefitYear.HasValue && GetBenefitYear(item) == benefitYear.Value)))
+                .OrderByDescending(item => IsSameTerm(item, claim))
+                .ThenByDescending(item => item.TermEnd ?? item.TermStart ?? DateOnly.MinValue)
+                .ThenByDescending(item => item.LastActivityAt)
+                .ThenByDescending(item => item.Reference)
+                .Select(Clone)
+                .ToList();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public async Task<(string Path, string FileName)?> GetDocumentAsync(string claimId, string documentId)
     {
         await _gate.WaitAsync();
@@ -784,9 +817,28 @@ public sealed class TuitionClaimStore
         first.TermStart == second.TermStart &&
         first.TermEnd == second.TermEnd;
 
+    /// <summary>Resolves the calendar benefit year of a Claim from its term dates or term name.</summary>
+    public static int? GetBenefitYear(TuitionClaim claim)
+    {
+        if (claim.TermEnd is { } termEnd)
+        {
+            return termEnd.Year;
+        }
+
+        if (claim.TermStart is { } termStart)
+        {
+            return termStart.Year;
+        }
+
+        var match = YearRegex().Match(claim.AcademicTerm);
+        return match.Success && int.TryParse(match.Value, out var parsedYear)
+            ? parsedYear
+            : null;
+    }
+
     private ApprovalEstimate CalculateEstimate(TuitionClaim claim)
     {
-        var benefitYear = claim.TermEnd?.Year;
+        var benefitYear = GetBenefitYear(claim);
         var approvedClaims = _claims.Where(item =>
             item.Id != claim.Id &&
             item.IsFiledBy(claim.EmployeeId) &&
@@ -794,7 +846,7 @@ public sealed class TuitionClaimStore
         var annualUsed = benefitYear is null
             ? 0
             : approvedClaims
-                .Where(item => item.TermEnd?.Year == benefitYear)
+                .Where(item => GetBenefitYear(item) == benefitYear)
                 .Sum(AllowanceConsumedAmount);
         var termUsed = approvedClaims
             .Where(item => IsSameTerm(item, claim))
@@ -1050,4 +1102,7 @@ public sealed class TuitionClaimStore
             Note = note,
             IsSample = true
         };
+
+    [GeneratedRegex(@"\b(?:19|20)\d{2}\b")]
+    private static partial Regex YearRegex();
 }
