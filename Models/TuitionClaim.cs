@@ -22,6 +22,25 @@ public sealed class TuitionClaim
     /// <summary>Why a Claim with more than <see cref="MaxCourses"/> courses is refused.</summary>
     public const string TooManyCoursesMessage = "A claim can list at most four courses.";
 
+    /// <summary>The most documents of one type (Proof of payment or Completion record) one Claim can hold.</summary>
+    public const int MaxDocumentsPerKind = 5;
+
+    /// <summary>A document must be smaller than this many bytes (10 MB).</summary>
+    public const long MaxDocumentBytes = 10 * 1024 * 1024;
+
+    /// <summary>Why a document of <see cref="MaxDocumentBytes"/> or more is refused.</summary>
+    public const string DocumentTooLargeMessage = "Each document must be smaller than 10 MB.";
+
+    /// <summary>Why a document beyond <see cref="MaxDocumentsPerKind"/> of one type is refused.</summary>
+    public const string TooManyDocumentsMessage = "A claim can have at most five documents of each type.";
+
+    /// <summary>The documents of this type (<see cref="ClaimDocument.ProofOfPayment"/> or <see cref="ClaimDocument.CompletionRecord"/>).</summary>
+    public IEnumerable<ClaimDocument> DocumentsOf(string kind) => Documents.Where(document => document.Kind == kind);
+
+    /// <summary>Whether this Claim is filed under the Employee with this ID. Employee IDs match ignoring case.</summary>
+    public bool IsFiledBy(string employeeId) =>
+        string.Equals(EmployeeId, employeeId, StringComparison.OrdinalIgnoreCase);
+
     public string Id { get; set; } = "";
     public string Reference { get; set; } = "";
     public string EmployeeId { get; set; } = "";
@@ -98,6 +117,12 @@ public sealed class CourseCharge
 
 public sealed class ClaimDocument
 {
+    /// <summary>The <see cref="Kind"/> of a Proof of payment.</summary>
+    public const string ProofOfPayment = "Payment";
+
+    /// <summary>The <see cref="Kind"/> of a Completion record.</summary>
+    public const string CompletionRecord = "Completion";
+
     public string Id { get; set; } = "";
     public string Kind { get; set; } = "";
     public string FileName { get; set; } = "";

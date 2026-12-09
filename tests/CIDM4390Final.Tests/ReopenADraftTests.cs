@@ -4,21 +4,12 @@ namespace CIDM4390Final.Tests;
 
 public class ReopenADraftTests(AppFactory factory) : IClassFixture<AppFactory>
 {
-    /// <summary>Saves a new Draft through the form and returns its Reference and the address of its edit form, read from the history.</summary>
-    private static async Task<(string Reference, string EditPath)> SaveDraftAsync(
-        HttpClient client, Dictionary<string, string> fields)
-    {
-        var dashboard = await client.FollowAsync(await client.PostClaimFormAsync(fields));
-        var reference = ClaimFormHelpers.HistoryReferences(dashboard).Single(r => dashboard.Contains($"Draft {r} saved."));
-        return (reference, ClaimFormHelpers.EditLinkFor(dashboard, reference)!);
-    }
-
     [Fact]
     public async Task A_Draft_in_the_history_links_to_its_edit_form_which_shows_what_was_saved()
     {
         var client = await factory.SignedInEmployeeAsync("rd_ana", "MP-3001", "Ana Ruiz");
 
-        var (reference, editPath) = await SaveDraftAsync(client, new Dictionary<string, string>
+        var (reference, editPath) = await client.SaveDraftAsync(new Dictionary<string, string>
         {
             ["Input.Institution"] = "West Texas A&M University",
             ["Input.TermName"] = "Fall 2026",
@@ -55,7 +46,7 @@ public class ReopenADraftTests(AppFactory factory) : IClassFixture<AppFactory>
     public async Task Save_draft_on_the_edit_form_updates_the_same_Draft_and_keeps_its_Reference()
     {
         var client = await factory.SignedInEmployeeAsync("rd_ben", "MP-3002", "Ben Okafor");
-        var (reference, editPath) = await SaveDraftAsync(client, new Dictionary<string, string>
+        var (reference, editPath) = await client.SaveDraftAsync(new Dictionary<string, string>
         {
             ["Input.Institution"] = "Amarillo College",
             ["Input.Courses[0].CourseName"] = "Statistics",
@@ -81,7 +72,7 @@ public class ReopenADraftTests(AppFactory factory) : IClassFixture<AppFactory>
     public async Task A_negative_amount_on_the_edit_form_is_shown_next_to_the_field_and_the_Draft_is_unchanged()
     {
         var client = await factory.SignedInEmployeeAsync("rd_cy", "MP-3003", "Cy Laurent");
-        var (_, editPath) = await SaveDraftAsync(client, new Dictionary<string, string>
+        var (_, editPath) = await client.SaveDraftAsync(new Dictionary<string, string>
         {
             ["Input.Courses[0].CourseName"] = "Ethics",
         });
@@ -104,7 +95,7 @@ public class ReopenADraftTests(AppFactory factory) : IClassFixture<AppFactory>
     {
         var owner = await factory.SignedInEmployeeAsync("rd_dee", "MP-3004", "Dee Walsh");
         var intruder = await factory.SignedInEmployeeAsync("rd_eli", "MP-3005", "Eli Novak");
-        var (reference, editPath) = await SaveDraftAsync(owner, new Dictionary<string, string>
+        var (reference, editPath) = await owner.SaveDraftAsync(new Dictionary<string, string>
         {
             ["Input.Courses[0].CourseName"] = "Private Course",
         });
@@ -131,7 +122,7 @@ public class ReopenADraftTests(AppFactory factory) : IClassFixture<AppFactory>
     public async Task A_Claim_awaiting_manager_review_has_no_edit_link_and_its_edit_form_is_not_found()
     {
         var client = await factory.SignedInEmployeeAsync("rd_fay", "MP-3006", "Fay Holt");
-        var (reference, editPath) = await SaveDraftAsync(client, new Dictionary<string, string>
+        var (reference, editPath) = await client.SaveDraftAsync(new Dictionary<string, string>
         {
             ["Input.Institution"] = "West Texas A&M University",
             ["Input.TermName"] = "Fall 2026",

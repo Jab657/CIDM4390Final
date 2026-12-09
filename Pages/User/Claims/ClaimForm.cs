@@ -36,6 +36,32 @@ public sealed class ClaimForm
     [MaxLength(MaxCourses, ErrorMessage = TuitionClaim.TooManyCoursesMessage)]
     public List<CourseForm> Courses { get; set; } = [new()];
 
+    /// <summary>Proof of payment files chosen for upload. They are attached when the Draft is saved, and are never shown again.</summary>
+    [Display(Name = "Proof of payment")]
+    public List<IFormFile> PaymentFiles { get; set; } = [];
+
+    /// <summary>Completion record files chosen for upload. They are attached when the Draft is saved, and are never shown again.</summary>
+    [Display(Name = "Completion record")]
+    public List<IFormFile> CompletionFiles { get; set; } = [];
+
+    /// <summary>Each upload field with the document type its files are attached as.</summary>
+    public IEnumerable<(string Kind, string Field, List<IFormFile> Files)> Uploads =>
+    [
+        (ClaimDocument.ProofOfPayment, nameof(PaymentFiles), PaymentFiles),
+        (ClaimDocument.CompletionRecord, nameof(CompletionFiles), CompletionFiles),
+    ];
+
+    /// <summary>The value of the button that removes the attached document <paramref name="documentId"/>.</summary>
+    public static string RemoveDocumentAction(string documentId) => $"{RemoveDocumentPrefix}{documentId}";
+
+    /// <summary>The document <paramref name="action"/> asks to remove, or <c>null</c> when it is not a remove-document button.</summary>
+    public static string? DocumentToRemove(string? action) =>
+        action?.StartsWith(RemoveDocumentPrefix, StringComparison.Ordinal) == true
+            ? action[RemoveDocumentPrefix.Length..]
+            : null;
+
+    private const string RemoveDocumentPrefix = "remove-document-";
+
     /// <summary>Whether there is room for another course row.</summary>
     public bool CanAddCourse => Courses.Count < MaxCourses;
 

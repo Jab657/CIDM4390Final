@@ -40,19 +40,81 @@ public static partial class ClaimFormHelpers
         this HttpClient client,
         IReadOnlyDictionary<string, string> fields,
         string action = "save",
-        string formPath = NewClaimPath)
+        string formPath = NewClaimPath,
+        IEnumerable<Upload>? files = null)
     {
         var token = AntiforgeryTokenIn(await client.GetStringAsync(formPath));
+        return await client.PostClaimFormAsync(fields, token, action, formPath, files);
+    }
 
+    /// <summary>
+    /// Posts these fields and files to the Claim form at <paramref name="formPath"/> with an antiforgery token the
+    /// caller already has, such as one from the page returned by an earlier post. Returns the response without
+    /// following any redirect.
+    /// </summary>
+    public static Task<HttpResponseMessage> PostClaimFormAsync(
+        this HttpClient client,
+        IReadOnlyDictionary<string, string> fields,
+        string token,
+        string action,
+        string formPath,
+        IEnumerable<Upload>? files = null)
+    {
         var content = new MultipartFormDataContent();
         foreach (var (name, value) in fields)
         {
             content.Add(new StringContent(value), name);
         }
+        foreach (var file in files ?? [])
+        {
+            content.Add(new ByteArrayContent(file.Content), file.Field, file.FileName);
+        }
         content.Add(new StringContent(action), "action");
         content.Add(new StringContent(token), "__RequestVerificationToken");
 
-        return await client.PostAsync(formPath, content);
+        return client.PostAsync(formPath, content);
+    }
+
+    /// <summary>The Claim form's upload field for Proof of payment.</summary>
+    public const string ProofOfPaymentField = "Input.PaymentFiles";
+
+    /// <summary>The Claim form's upload field for Completion records.</summary>
+    public const string CompletionRecordField = "Input.CompletionFiles";
+
+    /// <summary>A small PDF for upload field <paramref name="field"/>.</summary>
+    public static Upload Pdf(string field, string fileName) => new(field, fileName, "%PDF-1.4 test"u8.ToArray());
+
+    /// <summary>
+    /// The download links the form shows for attached documents, by file name, HTML-decoded.
+    /// </summary>
+    public static Dictionary<string, string> DocumentLinks(string page) =>
+        DocumentLink().Matches(page).ToDictionary(
+            match => WebUtility.HtmlDecode(match.Groups[2].Value),
+            match => WebUtility.HtmlDecode(match.Groups[1].Value));
+
+    /// <summary>The value of the button that removes the attached document named <paramref name="fileName"/>.</summary>
+    public static string RemoveActionFor(string page, string fileName)
+    {
+        var item = DocumentItem().Matches(page).Single(match => match.Value.Contains($">{WebUtility.HtmlEncode(fileName)}</a>"));
+        return Regex.Match(item.Value, "value=\"(remove-document-[^\"]+)\"").Groups[1].Value;
+    }
+
+    [GeneratedRegex("""<li data-document>.*?</li>""", RegexOptions.Singleline)]
+    private static partial Regex DocumentItem();
+
+    [GeneratedRegex("""<a href="(/User/Claims/Document/[^"]+)"[^>]*>([^<]+)</a>""")]
+    private static partial Regex DocumentLink();
+
+    /// <summary>
+    /// Saves a new Draft through the form, with any files, and returns its Reference and the address of its edit
+    /// form, read from the history.
+    /// </summary>
+    public static async Task<(string Reference, string EditPath)> SaveDraftAsync(
+        this HttpClient client, IReadOnlyDictionary<string, string> fields, params Upload[] files)
+    {
+        var dashboard = await client.FollowAsync(await client.PostClaimFormAsync(fields, files: files));
+        var reference = HistoryReferences(dashboard).Single(r => dashboard.Contains($"Draft {r} saved."));
+        return (reference, EditLinkFor(dashboard, reference)!);
     }
 
     /// <summary>Follows a redirect response to the page it points at and returns that page's HTML.</summary>
@@ -110,3 +172,6 @@ public static partial class ClaimFormHelpers
     [GeneratedRegex("""name="__RequestVerificationToken" type="hidden" value="([^"]+)" """)]
     private static partial Regex AntiforgeryToken();
 }
+
+/// <summary>A file to post in upload field <paramref name="Field"/>.</summary>
+public sealed record Upload(string Field, string FileName, byte[] Content);

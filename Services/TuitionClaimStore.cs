@@ -8,7 +8,6 @@ public sealed class TuitionClaimStore
 {
     private const decimal TermLimit = 4000m;
     private const decimal AnnualLimit = 8000m;
-    private const long MaximumDocumentBytes = 10 * 1024 * 1024;
     private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".pdf", ".jpg", ".jpeg", ".png"
@@ -173,12 +172,17 @@ public sealed class TuitionClaimStore
             throw new InvalidOperationException("Upload a PDF, JPG, or PNG document.");
         }
 
-        if (length <= 0 || length > MaximumDocumentBytes)
+        if (length <= 0)
         {
-            throw new InvalidOperationException("Each document must be smaller than 10 MB.");
+            throw new InvalidOperationException("The file is empty.");
         }
 
-        if (kind is not ("Payment" or "Completion"))
+        if (length >= TuitionClaim.MaxDocumentBytes)
+        {
+            throw new InvalidOperationException(TuitionClaim.DocumentTooLargeMessage);
+        }
+
+        if (kind is not (ClaimDocument.ProofOfPayment or ClaimDocument.CompletionRecord))
         {
             throw new InvalidOperationException("Choose a valid evidence type.");
         }
@@ -190,6 +194,11 @@ public sealed class TuitionClaimStore
             if (claim.Status is not (ClaimStatus.Draft or ClaimStatus.ReturnedByManager or ClaimStatus.ReturnedByBenefits))
             {
                 throw new InvalidOperationException("Evidence can only be added to a draft or returned claim.");
+            }
+
+            if (claim.DocumentsOf(kind).Count() >= TuitionClaim.MaxDocumentsPerKind)
+            {
+                throw new InvalidOperationException(TuitionClaim.TooManyDocumentsMessage);
             }
 
             var storedName = $"{Guid.NewGuid():N}{extension.ToLowerInvariant()}";
@@ -210,6 +219,38 @@ public sealed class TuitionClaimStore
             AddEvent(claim, actor, $"Added {kind.ToLowerInvariant()} evidence");
             await SaveAsync();
             return document;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Removes a document from a Draft and deletes its stored file. Refuses any Claim that is not a Draft.
+    /// </summary>
+    public async Task RemoveDocumentAsync(string claimId, string documentId, string actor)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            var claim = Find(claimId);
+            if (claim.Status != ClaimStatus.Draft)
+            {
+                throw new InvalidOperationException("Documents can only be removed from a draft.");
+            }
+
+            var document = claim.Documents.FirstOrDefault(item => item.Id == documentId)
+                ?? throw new InvalidOperationException("The requested document could not be found.");
+            claim.Documents.Remove(document);
+            AddEvent(claim, actor, $"Removed {document.Kind.ToLowerInvariant()} evidence");
+            await SaveAsync();
+
+            // After the save, so a failed save never leaves the Claim listing a document whose file is gone.
+            if (document.StorageName is not null)
+            {
+                File.Delete(Path.Combine(_documentPath, document.StorageName));
+            }
         }
         finally
         {
@@ -240,8 +281,8 @@ public sealed class TuitionClaimStore
                 throw new InvalidOperationException("Complete the school, term dates, at least one course, and work-purpose fields before submitting.");
             }
 
-            if (!claim.Documents.Any(document => document.Kind == "Payment") ||
-                !claim.Documents.Any(document => document.Kind == "Completion"))
+            if (!claim.DocumentsOf(ClaimDocument.ProofOfPayment).Any() ||
+                !claim.DocumentsOf(ClaimDocument.CompletionRecord).Any())
             {
                 throw new InvalidOperationException("Add both proof of payment and a grade or completion record before submitting.");
             }

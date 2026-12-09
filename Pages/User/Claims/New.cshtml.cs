@@ -1,64 +1,40 @@
-using CIDM4390Final.Auth;
-using CIDM4390Final.Models;
 using CIDM4390Final.Services;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace CIDM4390Final.Pages.UserPortal.Claims;
 
-/// <summary>The new Claim form: an Employee fills it in and saves it as a Draft.</summary>
-public class NewModel(EmployeeDirectory employees, TuitionClaimStore claims) : PageModel
+/// <summary>
+/// The new Claim form: an Employee fills it in and saves it as a Draft. When the form is shown again after the
+/// Draft was saved (a file was refused), it carries the Draft's identifier so the next post updates that Draft.
+/// </summary>
+public class NewModel(EmployeeDirectory employees, TuitionClaimStore claims) : ClaimFormPage(employees, claims)
 {
-    /// <summary>What the Employee typed. Holds no employee identifier: the Claim's owner is always the signed-in Employee.</summary>
+    /// <summary>The identifier of the Draft this form already saved, if any. Only the Employee's own Draft is accepted.</summary>
     [BindProperty]
-    public ClaimForm Input { get; set; } = new();
-
-    /// <summary>The signed-in Employee, or <c>null</c> when the Standard User has no employee record.</summary>
-    public Employee? Employee { get; private set; }
+    public string? DraftId { get; set; }
 
     public async Task<IActionResult> OnGetAsync()
     {
-        Employee = await employees.SignedInEmployeeAsync(User);
+        await FindEmployeeAsync();
         return Page();
     }
 
     public async Task<IActionResult> OnPostAsync(string? action)
     {
-        Employee = await employees.SignedInEmployeeAsync(User);
-        if (Employee is null)
+        if (!await FindEmployeeAsync())
         {
             return Page();
         }
 
-        if (Input.ApplyRowAction(action))
+        if (!string.IsNullOrEmpty(DraftId))
         {
-            // Rows were added or removed: show the form again without saving. The old field values are
-            // cleared so each row shows its own values after the rows shift.
-            ModelState.Clear();
-            return Page();
+            Draft = await OwnDraftAsync(DraftId);
+            if (Draft is null)
+            {
+                return NotFound();
+            }
         }
 
-        if (!ModelState.IsValid)
-        {
-            return Page();
-        }
-
-        var claim = Input.ToClaim();
-        claim.EmployeeId = Employee.EmployeeId;
-        claim.EmployeeName = Employee.Name;
-        TuitionClaim saved;
-        try
-        {
-            saved = await claims.SaveDraftAsync(claim, Employee.Name);
-        }
-        catch (InvalidOperationException error)
-        {
-            // A rule the Claim store enforces that the form's own checks did not catch.
-            ModelState.AddModelError("", error.Message);
-            return Page();
-        }
-
-        ClaimBanner.Show(TempData, $"Draft {saved.Reference} saved.");
-        return RedirectToPage("/User/Index");
+        return await PostAsync(action);
     }
 }

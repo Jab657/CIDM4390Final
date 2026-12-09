@@ -1,0 +1,39 @@
+@model CIDM4390Final.Pages.UserPortal.Claims.ClaimFormPage
+@using CIDM4390Final.Pages.UserPortal.Claims
+@* The Claim form's documents: what is attached so far, each with a Remove button, and an upload field per type. *@
+
+<h2 class="h5 fw-semibold">Documents</h2>
+<p class="text-muted small mb-2">
+    Attach PDF, JPG or PNG files under 10 MB, up to five of each type.
+    Files are uploaded when you save.
+</p>
+<div class="row g-3 mb-4">
+    @foreach (var (kind, field, _) in Model.Input.Uploads)
+    {
+        var name = $"{nameof(Model.Input)}.{field}";
+        var id = Html.GenerateIdFromName(name);
+        var documents = Model.DocumentsOf(kind).ToList();
+        <div class="col-md-6">
+            <label for="@id" class="form-label">@Html.DisplayName(name)</label>
+            @if (documents.Count > 0)
+            {
+                <ul class="list-unstyled small mb-2">
+                    @foreach (var document in documents)
+                    {
+                        <li data-document>
+                            <a asp-page="/User/Claims/Document" asp-route-claimId="@Model.Draft!.Id" asp-route-documentId="@document.Id">@document.FileName</a>
+                            <button type="submit" name="action" value="@ClaimForm.RemoveDocumentAction(document.Id)" formnovalidate
+                                    class="btn btn-link btn-sm text-danger p-0 ms-2">Remove</button>
+                        </li>
+                    }
+                </ul>
+            }
+            <input type="file" id="@id" name="@name" class="form-control" multiple
+                   accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" />
+            @foreach (var error in ViewData.ModelState[name]?.Errors ?? [])
+            {
+                <span class="text-danger small d-block">@error.ErrorMessage</span>
+            }
+        </div>
+    }
+</div>
