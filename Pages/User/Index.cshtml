@@ -1,5 +1,6 @@
 @page
 @using System.Security.Claims
+@using CIDM4390Final.Auth
 @using CIDM4390Final.Models
 @using CIDM4390Final.Services
 @model IndexModel
@@ -8,6 +9,10 @@
 }
 
 <partial name="_AccessDeniedBanner" />
+@if (ClaimBanner.Take(TempData) is { } claimMessage)
+{
+    <div class="alert alert-success" role="status">@claimMessage</div>
+}
 
 <section class="portal-header mb-4">
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
@@ -18,193 +23,214 @@
                 Hello, @User.Identity?.Name! Track what you have been reimbursed and what claims are still pending.
             </p>
             <p class="small text-muted mb-0">Your Role: @User.FindFirstValue(ClaimTypes.Role)</p>
+            @if (Model.Employee is not null)
+            {
+                <a asp-page="/User/Claims/New" class="btn btn-primary btn-sm mt-3">Start a claim</a>
+            }
         </div>
-        <div class="portal-employee-chip">
-            <span class="portal-employee-name">@Model.Portal.EmployeeName</span>
-            <span class="portal-employee-id">ID: @Model.Portal.EmployeeId</span>
-        </div>
-    </div>
-</section>
-
-<section class="row g-3 mb-4" aria-label="Summary metrics">
-    <div class="col-md-4">
-        <div class="card portal-kpi-card h-100">
-            <div class="card-body">
-                <div class="portal-kpi-label">Total Reimbursed</div>
-                <div class="portal-kpi-value text-success">@Model.Portal.Summary.TotalPaid.ToString("C")</div>
-                <div class="portal-kpi-note">Completed tuition reimbursement payouts</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card portal-kpi-card h-100">
-            <div class="card-body">
-                <div class="portal-kpi-label">Pending &amp; Approved</div>
-                <div class="portal-kpi-value text-primary">@Model.Portal.Summary.TotalPendingAndApproved.ToString("C")</div>
-                <div class="portal-kpi-note">Claims in review, returned, or awaiting payout</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card portal-kpi-card h-100">
-            <div class="card-body">
-                <div class="portal-kpi-label">Claims</div>
-                <div class="portal-kpi-value">@Model.Portal.Summary.FilteredRecordCount</div>
-                <div class="portal-kpi-note">
-                    Showing @Model.Portal.Summary.FilteredRecordCount of @Model.Portal.Summary.TotalRecordCount total claims
-                </div>
-            </div>
-        </div>
-    </div>
-</section>
-
-<section class="card portal-panel mb-4" aria-label="Filter and sort claims">
-    <div class="card-body">
-        <form method="get" class="row g-3 align-items-end">
-            <div class="col-sm-6 col-lg-3">
-                <label asp-for="StartDate" class="form-label small fw-semibold">From Date</label>
-                <input asp-for="StartDate" type="date" class="form-control form-control-sm" />
-            </div>
-            <div class="col-sm-6 col-lg-3">
-                <label asp-for="EndDate" class="form-label small fw-semibold">To Date</label>
-                <input asp-for="EndDate" type="date" class="form-control form-control-sm" />
-            </div>
-            <div class="col-sm-6 col-lg-2">
-                <label asp-for="Status" class="form-label small fw-semibold">Status</label>
-                <select asp-for="Status" class="form-select form-select-sm">
-                    <option value="">All Statuses</option>
-                    @foreach (var status in Enum.GetValues<PortalStatus>())
-                    {
-                        <option value="@status">@EmployeePortalService.FormatStatusLabel(status)</option>
-                    }
-                </select>
-            </div>
-            <div class="col-sm-6 col-lg-2">
-                <label asp-for="SortBy" class="form-label small fw-semibold">Sort By</label>
-                <select asp-for="SortBy" class="form-select form-select-sm">
-                    <option value="Date">Date</option>
-                    <option value="Amount">Amount</option>
-                    <option value="Status">Status</option>
-                </select>
-            </div>
-            <div class="col-sm-6 col-lg-2">
-                <label asp-for="SortDir" class="form-label small fw-semibold">Order</label>
-                <select asp-for="SortDir" class="form-select form-select-sm">
-                    <option value="desc">Descending</option>
-                    <option value="asc">Ascending</option>
-                </select>
-            </div>
-            <div class="col-12 d-flex flex-wrap gap-2 pt-1">
-                <button type="submit" class="btn btn-primary btn-sm px-3">Apply Filters</button>
-                @if (Model.HasActiveFilters || Model.SortBy != "Date" || Model.SortDir != "desc")
-                {
-                    <a asp-page="/User/Index" class="btn btn-outline-secondary btn-sm">Clear</a>
-                }
-            </div>
-        </form>
-
-        @if (Model.HasInvalidDateRange)
+        @if (Model.Employee is not null)
         {
-            <div class="alert alert-warning mt-3 mb-0 py-2 small" role="alert">
-                The "From Date" is after the "To Date", so no claims can match this date range.
+            <div class="portal-employee-chip">
+                <span class="portal-employee-name">@Model.Portal.EmployeeName</span>
+                <span class="portal-employee-id">ID: @Model.Portal.EmployeeId</span>
             </div>
         }
     </div>
 </section>
 
-<section class="card portal-panel" aria-label="Tuition reimbursements list">
-    @if (Model.Portal.Summary.TotalRecordCount == 0)
-    {
-        <div class="card-body portal-empty-state text-center py-5">
-            <h2 class="h5 fw-semibold mb-2">No tuition reimbursement claims yet</h2>
-            <p class="text-muted mb-0">
-                Once tuition reimbursement claims are recorded for your account, they will appear here.
-            </p>
+@if (Model.Employee is null)
+{
+    <partial name="_NoEmployeeRecord" />
+}
+else
+{
+    <section class="row g-3 mb-4" aria-label="Summary metrics">
+        <div class="col-md-4">
+            <div class="card portal-kpi-card h-100">
+                <div class="card-body">
+                    <div class="portal-kpi-label">Total Reimbursed</div>
+                    <div class="portal-kpi-value text-success">@Model.Portal.Summary.TotalPaid.ToString("C")</div>
+                    <div class="portal-kpi-note">Completed tuition reimbursement payouts</div>
+                </div>
+            </div>
         </div>
-    }
-    else if (Model.Portal.Records.Count == 0)
-    {
-        <div class="card-body portal-empty-state text-center py-5">
-            <h2 class="h5 fw-semibold mb-2">No claims match your filters</h2>
-            <p class="text-muted mb-3">
-                Try adjusting your date range or status filter to view your tuition reimbursement claims.
-            </p>
-            <a asp-page="/User/Index" class="btn btn-outline-primary btn-sm">Clear All Filters</a>
+        <div class="col-md-4">
+            <div class="card portal-kpi-card h-100">
+                <div class="card-body">
+                    <div class="portal-kpi-label">Pending &amp; Approved</div>
+                    <div class="portal-kpi-value text-primary">@Model.Portal.Summary.TotalPendingAndApproved.ToString("C")</div>
+                    <div class="portal-kpi-note">Claims in review, returned, or awaiting payout</div>
+                </div>
+            </div>
         </div>
-    }
-    else
-    {
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0 portal-table">
-                <thead>
-                    <tr>
-                        <th scope="col">Claim &amp; Courses</th>
-                        <th scope="col">
-                            <a class="portal-sort-link"
-                               asp-page="/User/Index"
-                               asp-route-StartDate="@(Model.StartDate?.ToString("yyyy-MM-dd"))"
-                               asp-route-EndDate="@(Model.EndDate?.ToString("yyyy-MM-dd"))"
-                               asp-route-Status="@Model.Status"
-                               asp-route-SortBy="Date"
-                               asp-route-SortDir="@Model.GetNextSortDir("Date")">
-                                Date@Model.GetSortIndicator("Date")
-                            </a>
-                        </th>
-                        <th scope="col">
-                            <a class="portal-sort-link"
-                               asp-page="/User/Index"
-                               asp-route-StartDate="@(Model.StartDate?.ToString("yyyy-MM-dd"))"
-                               asp-route-EndDate="@(Model.EndDate?.ToString("yyyy-MM-dd"))"
-                               asp-route-Status="@Model.Status"
-                               asp-route-SortBy="Status"
-                               asp-route-SortDir="@Model.GetNextSortDir("Status")">
-                                Status@Model.GetSortIndicator("Status")
-                            </a>
-                        </th>
-                        <th scope="col" class="text-end">
-                            <a class="portal-sort-link"
-                               asp-page="/User/Index"
-                               asp-route-StartDate="@(Model.StartDate?.ToString("yyyy-MM-dd"))"
-                               asp-route-EndDate="@(Model.EndDate?.ToString("yyyy-MM-dd"))"
-                               asp-route-Status="@Model.Status"
-                               asp-route-SortBy="Amount"
-                               asp-route-SortDir="@Model.GetNextSortDir("Amount")">
-                                Amount@Model.GetSortIndicator("Amount")
-                            </a>
-                        </th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var record in Model.Portal.Records)
+        <div class="col-md-4">
+            <div class="card portal-kpi-card h-100">
+                <div class="card-body">
+                    <div class="portal-kpi-label">Claims</div>
+                    <div class="portal-kpi-value">@Model.Portal.Summary.FilteredRecordCount</div>
+                    <div class="portal-kpi-note">
+                        Showing @Model.Portal.Summary.FilteredRecordCount of @Model.Portal.Summary.TotalRecordCount total claims
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="card portal-panel mb-4" aria-label="Filter and sort claims">
+        <div class="card-body">
+            <form method="get" class="row g-3 align-items-end">
+                <div class="col-sm-6 col-lg-3">
+                    <label asp-for="StartDate" class="form-label small fw-semibold">From Date</label>
+                    <input asp-for="StartDate" type="date" class="form-control form-control-sm" />
+                </div>
+                <div class="col-sm-6 col-lg-3">
+                    <label asp-for="EndDate" class="form-label small fw-semibold">To Date</label>
+                    <input asp-for="EndDate" type="date" class="form-control form-control-sm" />
+                </div>
+                <div class="col-sm-6 col-lg-2">
+                    <label asp-for="Status" class="form-label small fw-semibold">Status</label>
+                    <select asp-for="Status" class="form-select form-select-sm">
+                        <option value="">All Statuses</option>
+                        @foreach (var status in Enum.GetValues<PortalStatus>())
+                        {
+                            <option value="@status">@EmployeePortalService.FormatStatusLabel(status)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-sm-6 col-lg-2">
+                    <label asp-for="SortBy" class="form-label small fw-semibold">Sort By</label>
+                    <select asp-for="SortBy" class="form-select form-select-sm">
+                        <option value="Date">Date</option>
+                        <option value="Amount">Amount</option>
+                        <option value="Status">Status</option>
+                    </select>
+                </div>
+                <div class="col-sm-6 col-lg-2">
+                    <label asp-for="SortDir" class="form-label small fw-semibold">Order</label>
+                    <select asp-for="SortDir" class="form-select form-select-sm">
+                        <option value="desc">Descending</option>
+                        <option value="asc">Ascending</option>
+                    </select>
+                </div>
+                <div class="col-12 d-flex flex-wrap gap-2 pt-1">
+                    <button type="submit" class="btn btn-primary btn-sm px-3">Apply Filters</button>
+                    @if (Model.HasActiveFilters || Model.SortBy != "Date" || Model.SortDir != "desc")
                     {
-                        <tr>
-                            <td>
-                                <div class="fw-semibold text-dark">@record.Title</div>
-                                <div class="small text-muted">
-                                    <span class="font-monospace">@record.Reference</span>
-                                    @if (!string.IsNullOrWhiteSpace(record.Subtitle))
-                                    {
-                                        <span> &middot; @record.Subtitle</span>
-                                    }
-                                </div>
-                            </td>
-                            <td class="text-nowrap">@record.Date.ToString("MMM d, yyyy")</td>
-                            <td>
-                                <span class="@IndexModel.GetStatusBadgeClass(record.Status)">
-                                    @EmployeePortalService.FormatStatusLabel(record.Status)
-                                </span>
-                                @if (!string.IsNullOrWhiteSpace(record.StatusDetail))
-                                {
-                                    <div class="small text-muted mt-1">@record.StatusDetail</div>
-                                }
-                            </td>
-                            <td class="text-end fw-semibold text-nowrap">
-                                @record.Amount.ToString("C")
-                            </td>
-                        </tr>
+                        <a asp-page="/User/Index" class="btn btn-outline-secondary btn-sm">Clear</a>
                     }
-                </tbody>
-            </table>
+                </div>
+            </form>
+
+            @if (Model.HasInvalidDateRange)
+            {
+                <div class="alert alert-warning mt-3 mb-0 py-2 small" role="alert">
+                    The "From Date" is after the "To Date", so no claims can match this date range.
+                </div>
+            }
         </div>
-    }
-</section>
+    </section>
+
+    <section class="card portal-panel" aria-label="Tuition reimbursements list">
+        @if (Model.Portal.Summary.TotalRecordCount == 0)
+        {
+            <div class="card-body portal-empty-state text-center py-5">
+                <h2 class="h5 fw-semibold mb-2">No tuition reimbursement claims yet</h2>
+                <p class="text-muted mb-0">
+                    Once tuition reimbursement claims are recorded for your account, they will appear here.
+                </p>
+            </div>
+        }
+        else if (Model.Portal.Records.Count == 0)
+        {
+            <div class="card-body portal-empty-state text-center py-5">
+                <h2 class="h5 fw-semibold mb-2">No claims match your filters</h2>
+                <p class="text-muted mb-3">
+                    Try adjusting your date range or status filter to view your tuition reimbursement claims.
+                </p>
+                <a asp-page="/User/Index" class="btn btn-outline-primary btn-sm">Clear All Filters</a>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 portal-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Claim &amp; Courses</th>
+                            <th scope="col">
+                                <a class="portal-sort-link"
+                                   asp-page="/User/Index"
+                                   asp-route-StartDate="@(Model.StartDate?.ToString("yyyy-MM-dd"))"
+                                   asp-route-EndDate="@(Model.EndDate?.ToString("yyyy-MM-dd"))"
+                                   asp-route-Status="@Model.Status"
+                                   asp-route-SortBy="Date"
+                                   asp-route-SortDir="@Model.GetNextSortDir("Date")">
+                                    Date@Model.GetSortIndicator("Date")
+                                </a>
+                            </th>
+                            <th scope="col">
+                                <a class="portal-sort-link"
+                                   asp-page="/User/Index"
+                                   asp-route-StartDate="@(Model.StartDate?.ToString("yyyy-MM-dd"))"
+                                   asp-route-EndDate="@(Model.EndDate?.ToString("yyyy-MM-dd"))"
+                                   asp-route-Status="@Model.Status"
+                                   asp-route-SortBy="Status"
+                                   asp-route-SortDir="@Model.GetNextSortDir("Status")">
+                                    Status@Model.GetSortIndicator("Status")
+                                </a>
+                            </th>
+                            <th scope="col" class="text-end">
+                                <a class="portal-sort-link"
+                                   asp-page="/User/Index"
+                                   asp-route-StartDate="@(Model.StartDate?.ToString("yyyy-MM-dd"))"
+                                   asp-route-EndDate="@(Model.EndDate?.ToString("yyyy-MM-dd"))"
+                                   asp-route-Status="@Model.Status"
+                                   asp-route-SortBy="Amount"
+                                   asp-route-SortDir="@Model.GetNextSortDir("Amount")">
+                                    Amount@Model.GetSortIndicator("Amount")
+                                </a>
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var record in Model.Portal.Records)
+                        {
+                            <tr>
+                                <td>
+                                    @if (record.Status == PortalStatus.Draft)
+                                    {
+                                        <a asp-page="/User/Claims/Edit" asp-route-id="@record.Id" class="fw-semibold">@record.Title</a>
+                                    }
+                                    else
+                                    {
+                                        <div class="fw-semibold text-dark">@record.Title</div>
+                                    }
+                                    <div class="small text-muted">
+                                        <span class="font-monospace">@record.Reference</span>
+                                        @if (!string.IsNullOrWhiteSpace(record.Subtitle))
+                                        {
+                                            <span> &middot; @record.Subtitle</span>
+                                        }
+                                    </div>
+                                </td>
+                                <td class="text-nowrap">@record.Date.ToString("MMM d, yyyy")</td>
+                                <td>
+                                    <span class="@IndexModel.GetStatusBadgeClass(record.Status)">
+                                        @EmployeePortalService.FormatStatusLabel(record.Status)
+                                    </span>
+                                    @if (!string.IsNullOrWhiteSpace(record.StatusDetail))
+                                    {
+                                        <div class="small text-muted mt-1">@record.StatusDetail</div>
+                                    }
+                                </td>
+                                <td class="text-end fw-semibold text-nowrap">
+                                    @record.Amount.ToString("C")
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}

@@ -8,7 +8,6 @@ public sealed class TuitionClaimStore
 {
     private const decimal TermLimit = 4000m;
     private const decimal AnnualLimit = 8000m;
-    private const long MaximumDocumentBytes = 10 * 1024 * 1024;
     private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".pdf", ".jpg", ".jpeg", ".png"
@@ -17,6 +16,7 @@ public sealed class TuitionClaimStore
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly string _dataPath;
     private readonly string _documentPath;
+    private readonly TimeProvider _clock;
     private readonly JsonSerializerOptions _jsonOptions = new()
     {
         WriteIndented = true,
@@ -24,9 +24,16 @@ public sealed class TuitionClaimStore
     };
     private List<TuitionClaim> _claims = [];
 
-    public TuitionClaimStore(IWebHostEnvironment environment)
+    /// <summary>Configuration key for the folder holding the claims file and stored documents.</summary>
+    public const string DataFolderSetting = "ClaimStore:DataFolder";
+
+    public TuitionClaimStore(IConfiguration configuration, IWebHostEnvironment environment, TimeProvider clock)
     {
-        var dataDirectory = Path.Combine(environment.ContentRootPath, "App_Data");
+        _clock = clock;
+        // A relative setting is relative to the app's content root, like the default.
+        var dataDirectory = Path.Combine(
+            environment.ContentRootPath,
+            configuration[DataFolderSetting] is { Length: > 0 } configured ? configured : "App_Data");
         _dataPath = Path.Combine(dataDirectory, "claims.json");
         _documentPath = Path.Combine(dataDirectory, "documents");
     }
@@ -86,6 +93,11 @@ public sealed class TuitionClaimStore
 
     public async Task<TuitionClaim> SaveDraftAsync(TuitionClaim input, string actor)
     {
+        if (input.Courses.Count > TuitionClaim.MaxCourses)
+        {
+            throw new InvalidOperationException(TuitionClaim.TooManyCoursesMessage);
+        }
+
         if (input.Courses.Any(course =>
                 course.TuitionPaid < 0 ||
                 course.MandatoryFeesPaid < 0 ||
@@ -109,7 +121,7 @@ public sealed class TuitionClaimStore
                     .DefaultIfEmpty(1000)
                     .Max();
                 claim.Reference = $"TR-{previousReference + 1}";
-                claim.CreatedAt = DateTime.UtcNow;
+                claim.CreatedAt = UtcNow;
                 claim.Status = ClaimStatus.Draft;
                 claim.History = [];
                 claim.Documents = [];
@@ -160,12 +172,17 @@ public sealed class TuitionClaimStore
             throw new InvalidOperationException("Upload a PDF, JPG, or PNG document.");
         }
 
-        if (length <= 0 || length > MaximumDocumentBytes)
+        if (length <= 0)
         {
-            throw new InvalidOperationException("Each document must be smaller than 10 MB.");
+            throw new InvalidOperationException("The file is empty.");
         }
 
-        if (kind is not ("Payment" or "Completion"))
+        if (length >= TuitionClaim.MaxDocumentBytes)
+        {
+            throw new InvalidOperationException(TuitionClaim.DocumentTooLargeMessage);
+        }
+
+        if (kind is not (ClaimDocument.ProofOfPayment or ClaimDocument.CompletionRecord))
         {
             throw new InvalidOperationException("Choose a valid evidence type.");
         }
@@ -177,6 +194,11 @@ public sealed class TuitionClaimStore
             if (claim.Status is not (ClaimStatus.Draft or ClaimStatus.ReturnedByManager or ClaimStatus.ReturnedByBenefits))
             {
                 throw new InvalidOperationException("Evidence can only be added to a draft or returned claim.");
+            }
+
+            if (claim.DocumentsOf(kind).Count() >= TuitionClaim.MaxDocumentsPerKind)
+            {
+                throw new InvalidOperationException(TuitionClaim.TooManyDocumentsMessage);
             }
 
             var storedName = $"{Guid.NewGuid():N}{extension.ToLowerInvariant()}";
@@ -204,6 +226,38 @@ public sealed class TuitionClaimStore
         }
     }
 
+    /// <summary>
+    /// Removes a document from a Draft and deletes its stored file. Refuses any Claim that is not a Draft.
+    /// </summary>
+    public async Task RemoveDocumentAsync(string claimId, string documentId, string actor)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            var claim = Find(claimId);
+            if (claim.Status != ClaimStatus.Draft)
+            {
+                throw new InvalidOperationException("Documents can only be removed from a draft.");
+            }
+
+            var document = claim.Documents.FirstOrDefault(item => item.Id == documentId)
+                ?? throw new InvalidOperationException("The requested document could not be found.");
+            claim.Documents.Remove(document);
+            AddEvent(claim, actor, $"Removed {document.Kind.ToLowerInvariant()} evidence");
+            await SaveAsync();
+
+            // After the save, so a failed save never leaves the Claim listing a document whose file is gone.
+            if (document.StorageName is not null)
+            {
+                File.Delete(Path.Combine(_documentPath, document.StorageName));
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public async Task<TuitionClaim> SubmitAsync(string id, string actor)
     {
         await _gate.WaitAsync();
@@ -213,6 +267,13 @@ public sealed class TuitionClaimStore
             if (claim.Status is not (ClaimStatus.Draft or ClaimStatus.ReturnedByManager or ClaimStatus.ReturnedByBenefits))
             {
                 throw new InvalidOperationException("This claim is not ready to be submitted.");
+            }
+
+            // Without a hire date the 90-day rule cannot be checked. Only HR Benefits can fix that, so it is reported
+            // before anything the Employee could fix themselves.
+            if (claim.HireDate is not { } hireDate)
+            {
+                throw new InvalidOperationException("Your employee profile is incomplete — contact HR Benefits.");
             }
 
             if (string.IsNullOrWhiteSpace(claim.School) ||
@@ -227,33 +288,40 @@ public sealed class TuitionClaimStore
                 throw new InvalidOperationException("Complete the school, term dates, at least one course, and work-purpose fields before submitting.");
             }
 
-            if (!claim.Documents.Any(document => document.Kind == "Payment") ||
-                !claim.Documents.Any(document => document.Kind == "Completion"))
+            var missingDocuments = new[]
+                {
+                    (Kind: ClaimDocument.ProofOfPayment, Name: "a Proof of payment"),
+                    (Kind: ClaimDocument.CompletionRecord, Name: "a Completion record"),
+                }
+                .Where(type => !claim.DocumentsOf(type.Kind).Any())
+                .Select(type => type.Name)
+                .ToList();
+            if (missingDocuments.Count > 0)
             {
-                throw new InvalidOperationException("Add both proof of payment and a grade or completion record before submitting.");
+                throw new InvalidOperationException($"Attach {string.Join(" and ", missingDocuments)} before submitting.");
             }
 
             if (!claim.EmployeeIsActive ||
                 !claim.EmployeeIsFullTime ||
-                claim.TermStart.Value < claim.HireDate.AddDays(90))
+                claim.TermStart.Value < hireDate.AddDays(90))
             {
-                throw new InvalidOperationException("The employee must be active, full-time, and have at least 90 days of service when the term starts.");
+                throw new InvalidOperationException("Only active, full-time employees with at least 90 days of service when the term started can submit a claim.");
             }
 
             var previousStatus = claim.Status;
-            var now = DateTime.UtcNow;
+            var now = UtcNow;
             var termEnd = claim.TermEnd.Value;
             if (previousStatus == ClaimStatus.Draft)
             {
                 var today = DateOnly.FromDateTime(now);
                 if (today < termEnd)
                 {
-                    throw new InvalidOperationException("Claims can be submitted after the academic term ends.");
+                    throw new InvalidOperationException("The term has not ended yet. You can submit this claim once the term ends.");
                 }
 
                 if (today > termEnd.AddDays(60))
                 {
-                    throw new InvalidOperationException("The initial submission window closes 60 calendar days after the term ends.");
+                    throw new InvalidOperationException("More than 60 days have passed since the term ended, so this claim can no longer be submitted.");
                 }
 
                 claim.WasSubmittedTimely = true;
@@ -280,7 +348,7 @@ public sealed class TuitionClaimStore
                     existing.MandatoryFeesPaid == course.MandatoryFeesPaid));
             if (duplicate)
             {
-                throw new InvalidOperationException("This claim includes an expense already listed on another claim for the same term.");
+                throw new InvalidOperationException("This claim includes an expense already on another of your claims for the same term.");
             }
 
             if (previousStatus == ClaimStatus.ReturnedByManager)
@@ -450,7 +518,7 @@ public sealed class TuitionClaimStore
                 {
                     claim.Status = ClaimStatus.ApprovedAwaitingPayment;
                     claim.ApprovedAmount = estimate.PotentialApproval;
-                    claim.ApprovedAt = DateTime.UtcNow;
+                    claim.ApprovedAt = UtcNow;
                     claim.ActionNeeded = "Payroll payment confirmation";
                     claim.DecisionReason = BuildApprovalReason(claim, estimate, reason);
                     AddEvent(claim, actor, "Approved claim", claim.DecisionReason);
@@ -618,10 +686,12 @@ public sealed class TuitionClaimStore
             pair.First.ScholarshipsAndDiscounts != pair.Second.ScholarshipsAndDiscounts ||
             pair.First.Grade != pair.Second.Grade);
 
-    private static void AddEvent(TuitionClaim claim, string actor, string action, string? reason = null) =>
+    private DateTime UtcNow => _clock.GetUtcNow().UtcDateTime;
+
+    private void AddEvent(TuitionClaim claim, string actor, string action, string? reason = null) =>
         claim.History.Add(new ClaimEvent
         {
-            At = DateTime.UtcNow,
+            At = UtcNow,
             Actor = actor,
             Action = action,
             Reason = reason
@@ -636,7 +706,7 @@ public sealed class TuitionClaimStore
     private TuitionClaim Clone(TuitionClaim claim) =>
         JsonSerializer.Deserialize<TuitionClaim>(JsonSerializer.Serialize(claim, _jsonOptions), _jsonOptions)!;
 
-    private static List<TuitionClaim> CreateSampleClaims()
+    private List<TuitionClaim> CreateSampleClaims()
     {
         var jordan = SampleClaim(
             "TR-1041", "MP-1001", "Jordan Ellis", "Data Services", "Dana Brooks",
@@ -725,7 +795,7 @@ public sealed class TuitionClaimStore
         return [jordan, alex, morgan, alexSpring, alexSummer, alexPriorFall, taylor];
     }
 
-    private static TuitionClaim PaidSample(
+    private TuitionClaim PaidSample(
         string reference,
         string employeeId,
         string employeeName,
@@ -748,7 +818,7 @@ public sealed class TuitionClaimStore
         return claim;
     }
 
-    private static TuitionClaim SampleClaim(
+    private TuitionClaim SampleClaim(
         string reference,
         string employeeId,
         string employeeName,
@@ -763,7 +833,7 @@ public sealed class TuitionClaimStore
         List<CourseCharge> courses,
         decimal? approvedAmount)
     {
-        var now = DateTime.UtcNow;
+        var now = UtcNow;
         return new TuitionClaim
         {
             Id = Guid.NewGuid().ToString("N"),

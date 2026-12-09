@@ -1,4 +1,3 @@
-using CIDM4390Final.Auth;
 using CIDM4390Final.Models;
 using CIDM4390Final.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -9,11 +8,16 @@ namespace CIDM4390Final.Pages.UserPortal;
 public class IndexModel : PageModel
 {
     private readonly EmployeePortalService _portalService;
+    private readonly EmployeeDirectory _employees;
 
-    public IndexModel(EmployeePortalService portalService)
+    public IndexModel(EmployeePortalService portalService, EmployeeDirectory employees)
     {
         _portalService = portalService;
+        _employees = employees;
     }
+
+    /// <summary>The signed-in Employee, or <c>null</c> when the Standard User has no employee record.</summary>
+    public Employee? Employee { get; private set; }
 
     [BindProperty(SupportsGet = true)]
     public DateOnly? StartDate { get; set; }
@@ -44,18 +48,18 @@ public class IndexModel : PageModel
 
     public async Task<IActionResult> OnGetAsync()
     {
-        var employeeId = SignedInUser.EmployeeIdOf(User);
-        if (string.IsNullOrWhiteSpace(employeeId))
+        Employee = await _employees.SignedInEmployeeAsync(User);
+        if (Employee is null)
         {
-            return Redirect("/Account/Login");
+            // No employee record: the page explains why there are no Claims, rather than sending them to sign in again.
+            return Page();
         }
 
         SortBy = NormalizeSortBy(SortBy);
         SortDir = string.Equals(SortDir, "asc", StringComparison.OrdinalIgnoreCase) ? "asc" : "desc";
 
-        var employeeName = SignedInUser.EmployeeNameOf(User);
         var query = new PortalQuery(StartDate, EndDate, Status, SortBy, SortDir);
-        Portal = await _portalService.GetEmployeePortalAsync(employeeId, employeeName, query);
+        Portal = await _portalService.GetEmployeePortalAsync(Employee.EmployeeId, Employee.Name, query);
 
         return Page();
     }

@@ -44,8 +44,10 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AuthorizeFolder(PortalPaths.Dashboard(Portal.Admin), Policies.Admin);
     options.Conventions.AuthorizeFolder(PortalPaths.Dashboard(Portal.User), Policies.Standard);
 });
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<TuitionClaimStore>();
 builder.Services.AddScoped<EmployeePortalService>();
+builder.Services.AddScoped<EmployeeDirectory>();
 
 var app = builder.Build();
 

@@ -6,7 +6,8 @@ namespace CIDM4390Final.Data;
 
 /// <summary>
 /// Prepares the database when the app starts in Development: applies migrations, then adds
-/// the test Users listed under <c>DevelopmentUsers</c> in configuration if they are missing.
+/// the test Users listed under <c>DevelopmentUsers</c> in configuration if they are missing, with complete
+/// employee profiles for the Employees among them.
 /// </summary>
 public static class DevelopmentData
 {
@@ -30,7 +31,8 @@ public static class DevelopmentData
             Required(standard, "Password"),
             Role.Standard,
             standard["EmployeeId"],
-            standard["EmployeeName"]);
+            standard["EmployeeName"],
+            EmploymentFrom(standard));
 
         var noRole = config.GetSection("DevelopmentUsers:NoRole");
         await AddUserIfMissingAsync(db, hasher, Required(noRole, "Username"), Required(noRole, "Password"), role: null);
@@ -44,13 +46,15 @@ public static class DevelopmentData
                 Required(employee, "Password"),
                 Role.Standard,
                 employee["EmployeeId"],
-                employee["EmployeeName"]);
+                employee["EmployeeName"],
+                EmploymentFrom(employee));
         }
     }
 
     /// <summary>
     /// Adds a User with this password, hashed the way sign-in checks it, unless a User with
-    /// the same username (in any letter case) already exists.
+    /// the same username (in any letter case) already exists. An existing User is given the employee record and
+    /// the employment details they lack (no employee ID, or no hire date), so older databases catch up.
     /// </summary>
     public static async Task AddUserIfMissingAsync(
         AppDbContext db,
@@ -59,7 +63,8 @@ public static class DevelopmentData
         string password,
         Role? role,
         string? employeeId = null,
-        string? employeeName = null)
+        string? employeeName = null,
+        EmploymentDetails? employment = null)
     {
         var normalized = User.NormalizeUsername(username);
         var existing = await db.Users.SingleOrDefaultAsync(u => u.NormalizedUsername == normalized);
@@ -68,16 +73,46 @@ public static class DevelopmentData
             if (existing.EmployeeId is null && !string.IsNullOrWhiteSpace(employeeId))
             {
                 existing.SetEmployeeProfile(employeeId, employeeName);
-                await db.SaveChangesAsync();
             }
 
+            if (existing.HireDate is null && employment?.HireDate is not null)
+            {
+                existing.SetEmployment(employment);
+            }
+
+            await db.SaveChangesAsync();
             return;
         }
 
         var user = new User(username, role, employeeId, employeeName);
+        if (employment is not null)
+        {
+            user.SetEmployment(employment);
+        }
         user.PasswordHash = hasher.HashPassword(user, password);
         db.Users.Add(user);
         await db.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// The employment details configured for a test User, or <c>null</c> when none are. Unset fields take the
+    /// User's defaults: no hire date, active, full-time, no department or manager.
+    /// </summary>
+    private static EmploymentDetails? EmploymentFrom(IConfigurationSection testUser)
+    {
+        var section = testUser.GetSection("Employment");
+        if (!section.Exists())
+        {
+            return null;
+        }
+
+        var unrecorded = EmploymentDetails.Unrecorded;
+        return new EmploymentDetails(
+            section.GetValue<DateOnly?>("HireDate"),
+            section.GetValue("IsActive", unrecorded.IsActive),
+            section.GetValue("IsFullTime", unrecorded.IsFullTime),
+            section["Department"] ?? unrecorded.Department,
+            section["ManagerName"] ?? unrecorded.ManagerName);
     }
 
     private static string Required(IConfigurationSection testUser, string key) =>

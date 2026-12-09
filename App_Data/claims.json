@@ -497,5 +497,70 @@
     "CompletionEvidenceVerified": false,
     "WasSubmittedTimely": false,
     "RequiresManagerReview": false
+  },
+  {
+    "Id": "3c08e449f592452799e7fae7f0508894",
+    "Reference": "TR-1046",
+    "EmployeeId": "MP-1002",
+    "EmployeeName": "Alex Vega",
+    "Department": "Operations",
+    "ManagerName": "Dana Brooks",
+    "HireDate": "2020-02-10",
+    "EmployeeIsActive": true,
+    "EmployeeIsFullTime": true,
+    "School": "WTAMU",
+    "AcademicTerm": "Fall 2026",
+    "TermStart": "2026-08-20",
+    "TermEnd": "2026-12-15",
+    "WorkPurpose": "Helps",
+    "Status": "Draft",
+    "Courses": [
+      {
+        "CourseCode": "1542",
+        "Title": "John",
+        "TuitionPaid": 1500,
+        "MandatoryFeesPaid": 0,
+        "ExcludedCosts": 0,
+        "ScholarshipsAndDiscounts": 0,
+        "VerifiedEligibleAmount": null,
+        "Grade": ""
+      }
+    ],
+    "Documents": [],
+    "History": [
+      {
+        "At": "2026-12-09T06:00:13.4808989Z",
+        "Actor": "Alex Vega",
+        "Action": "Saved draft",
+        "Reason": null
+      },
+      {
+        "At": "2026-12-09T06:00:57.2760724Z",
+        "Actor": "Alex Vega",
+        "Action": "Updated draft",
+        "Reason": null
+      },
+      {
+        "At": "2026-12-09T06:00:58.6831515Z",
+        "Actor": "Alex Vega",
+        "Action": "Updated draft",
+        "Reason": null
+      }
+    ],
+    "CreatedAt": "2026-12-09T06:00:13.4808336Z",
+    "SubmittedAt": null,
+    "ApprovedAt": null,
+    "PaidAt": null,
+    "ApprovedAmount": null,
+    "PaidAmount": 0,
+    "PaymentReference": null,
+    "PaymentIssue": null,
+    "ReturnReason": null,
+    "DecisionReason": null,
+    "ActionNeeded": null,
+    "PaymentEvidenceVerified": false,
+    "CompletionEvidenceVerified": false,
+    "WasSubmittedTimely": false,
+    "RequiresManagerReview": false
   }
 ]

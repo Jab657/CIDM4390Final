@@ -50,9 +50,10 @@ public class SessionTests(AppFactory factory) : IClassFixture<AppFactory>
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/User")).StatusCode);
     }
 
-    private async Task<(HttpClient Client, ManualClock Clock)> SignedInWithClockAsync(string username)
+    private async Task<(HttpClient Client, TestClock Clock)> SignedInWithClockAsync(string username)
     {
-        var clock = new ManualClock(DateTimeOffset.UtcNow);
+        var clock = new TestClock();
+        clock.SetUtcNow(DateTimeOffset.UtcNow);
         var app = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
             services.PostConfigure<CookieAuthenticationOptions>(
                 CookieAuthenticationDefaults.AuthenticationScheme, options => options.TimeProvider = clock)));
@@ -60,14 +61,5 @@ public class SessionTests(AppFactory factory) : IClassFixture<AppFactory>
         var client = app.CreateClient(new() { AllowAutoRedirect = false, HandleCookies = true });
         await client.SignInAsync(username, $"{username}-password-1");
         return (client, clock);
-    }
-
-    private sealed class ManualClock(DateTimeOffset start) : TimeProvider
-    {
-        private DateTimeOffset _now = start;
-
-        public override DateTimeOffset GetUtcNow() => _now;
-
-        public void Advance(TimeSpan by) => _now += by;
     }
 }
