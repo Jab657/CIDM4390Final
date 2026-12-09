@@ -75,7 +75,9 @@ public class StartAClaimTests(AppFactory factory) : IClassFixture<AppFactory>
     [Theory]
     [InlineData("Input.Courses[0].TuitionPaid", "-1", "Input.Courses[0].TuitionPaid", "Tuition paid cannot be negative.")]
     [InlineData("Input.Courses[0].MandatoryFees", "-0.01", "Input.Courses[0].MandatoryFees", "Mandatory fees cannot be negative.")]
+    [InlineData("Input.Courses[0].ExcludedCosts", "-1", "Input.Courses[0].ExcludedCosts", "Excluded costs cannot be negative.")]
     [InlineData("Input.Courses[0].ScholarshipsAndDiscounts", "-50", "Input.Courses[0].ScholarshipsAndDiscounts", "Scholarships and discounts cannot be negative.")]
+    [InlineData("Input.Courses[0].Grade", "Z", "Input.Courses[0].Grade", "Select a valid grade (A through F, Pass, or Fail).")]
     [InlineData("Input.TermStart", "2026-12-01", "Input.TermEnd", "Term end cannot be before term start.")]
     public async Task A_negative_amount_or_a_term_end_before_the_term_start_is_shown_next_to_the_field_and_nothing_is_saved(
         string field, string value, string errorField, string error)
@@ -115,6 +117,7 @@ public class StartAClaimTests(AppFactory factory) : IClassFixture<AppFactory>
                  {
                      ("TuitionPaid", "Tuition paid cannot be negative."),
                      ("MandatoryFees", "Mandatory fees cannot be negative."),
+                     ("ExcludedCosts", "Excluded costs cannot be negative."),
                      ("ScholarshipsAndDiscounts", "Scholarships and discounts cannot be negative."),
                  })
         {

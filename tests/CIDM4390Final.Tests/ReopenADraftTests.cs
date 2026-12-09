@@ -18,8 +18,10 @@ public class ReopenADraftTests(AppFactory factory) : IClassFixture<AppFactory>
             ["Input.WorkPurpose"] = "Builds the reporting skills my team needs.",
             ["Input.Courses[0].CourseCode"] = "CIDM 4390",
             ["Input.Courses[0].CourseName"] = "Database Systems",
+            ["Input.Courses[0].Grade"] = "B+",
             ["Input.Courses[0].TuitionPaid"] = "1250.50",
             ["Input.Courses[0].MandatoryFees"] = "75",
+            ["Input.Courses[0].ExcludedCosts"] = "150",
             ["Input.Courses[0].ScholarshipsAndDiscounts"] = "100",
         });
 
@@ -37,8 +39,10 @@ public class ReopenADraftTests(AppFactory factory) : IClassFixture<AppFactory>
         Assert.Contains("Builds the reporting skills my team needs.", form);
         Assert.Contains("value=\"CIDM 4390\"", form);
         Assert.Contains("value=\"Database Systems\"", form);
+        Assert.Matches("""<option[^>]*\bvalue="B(?:\+|&#x2B;)"[^>]*\bselected\b|<option[^>]*\bselected\b[^>]*\bvalue="B(?:\+|&#x2B;)"[^>]*>""", form);
         Assert.Contains("value=\"1250.50\"", form);
         Assert.Contains("value=\"75.00\"", form);
+        Assert.Contains("value=\"150.00\"", form);
         Assert.Contains("value=\"100.00\"", form);
     }
 
@@ -130,6 +134,7 @@ public class ReopenADraftTests(AppFactory factory) : IClassFixture<AppFactory>
             ["Input.TermEnd"] = "2026-12-11",
             ["Input.WorkPurpose"] = "Supports my analyst role.",
             ["Input.Courses[0].CourseName"] = "Data Mining",
+            ["Input.Courses[0].Grade"] = "A",
             ["Input.Courses[0].TuitionPaid"] = "900",
         });
         var token = ClaimFormHelpers.AntiforgeryTokenIn(await client.GetStringAsync(editPath));

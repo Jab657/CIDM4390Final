@@ -72,10 +72,14 @@
             return;
         }
         var row = all[all.length - 1].cloneNode(true);
-        row.querySelectorAll("input").forEach(function (input) {
-            input.removeAttribute("value");
-            input.value = "";
-            input.classList.remove("input-validation-error");
+        row.querySelectorAll("input, select").forEach(function (field) {
+            if (field.tagName === "SELECT") {
+                field.selectedIndex = 0;
+            } else {
+                field.removeAttribute("value");
+                field.value = "";
+            }
+            field.classList.remove("input-validation-error");
         });
         row.querySelectorAll("[data-valmsg-for]").forEach(function (message) {
             message.textContent = "";

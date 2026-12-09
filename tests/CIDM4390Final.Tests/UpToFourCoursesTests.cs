@@ -83,6 +83,7 @@ public class UpToFourCoursesTests(AppFactory factory) : IClassFixture<AppFactory
             ["Input.Courses[1].CourseName"] = "Accounting II",
             ["Input.Courses[1].TuitionPaid"] = "400",
             ["Input.Courses[1].MandatoryFees"] = "",
+            ["Input.Courses[1].ExcludedCosts"] = "",
             ["Input.Courses[1].ScholarshipsAndDiscounts"] = "",
             ["Input.Courses[2].CourseName"] = "Payroll Basics",
             ["Input.Courses[2].TuitionPaid"] = "300",
@@ -105,6 +106,7 @@ public class UpToFourCoursesTests(AppFactory factory) : IClassFixture<AppFactory
         Assert.Equal("Payroll Basics", ClaimFormHelpers.FieldValue(form, "Input.Courses[2].CourseName"));
         Assert.Equal("Tax Law", ClaimFormHelpers.FieldValue(form, "Input.Courses[3].CourseName"));
         Assert.Equal(0m, decimal.Parse(ClaimFormHelpers.FieldValue(form, "Input.Courses[1].MandatoryFees")!));
+        Assert.Equal(0m, decimal.Parse(ClaimFormHelpers.FieldValue(form, "Input.Courses[1].ExcludedCosts")!));
         Assert.Equal(0m, decimal.Parse(ClaimFormHelpers.FieldValue(form, "Input.Courses[1].ScholarshipsAndDiscounts")!));
         Assert.False(AddCourseShown(form));
     }
