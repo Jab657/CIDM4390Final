@@ -13,7 +13,8 @@ public class AppFactory : WebApplicationFactory<Program>
     private readonly string _databasePath =
         Path.Combine(Path.GetTempPath(), $"cidm4390-tests-{Guid.NewGuid():N}.db");
 
-    public string ConnectionString => $"Data Source={_databasePath}";
+    // Pooling=False so no pooled connection keeps the file locked when Dispose deletes it (Windows).
+    private string ConnectionString => $"Data Source={_databasePath};Pooling=False";
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
