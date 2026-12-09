@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace CIDM4390Final.Tests;
 
@@ -24,7 +25,11 @@ public class AppFactory : WebApplicationFactory<Program>
     {
         // UseSetting is visible to Program.cs before Build(), unlike ConfigureAppConfiguration.
         builder.UseSetting("ConnectionStrings:DefaultConnection", ConnectionString);
+        builder.ConfigureLogging(logging => logging.AddProvider(Logs));
     }
+
+    /// <summary>Everything the app has logged since this factory started.</summary>
+    public LogCapture Logs { get; } = new();
 
     /// <summary>
     /// A client that keeps cookies between requests and does not follow redirects,

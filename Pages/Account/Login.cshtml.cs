@@ -8,8 +8,10 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace CIDM4390Final.Pages.Account;
 
-public class LoginModel(UserCredentials credentials) : PageModel
+public class LoginModel(UserCredentials credentials, ILogger<LoginModel> logger) : PageModel
 {
+    private const string InvalidCredentialsMessage = "Invalid username or password.";
+
     [BindProperty]
     public string Username { get; set; } = "";
 
@@ -25,12 +27,19 @@ public class LoginModel(UserCredentials credentials) : PageModel
     public async Task<IActionResult> OnPostAsync()
     {
         var user = await credentials.CheckAsync(Username, Password);
-        var portal = PortalSelection.PortalFor(user?.Role);
-        if (user is null || portal is null)
+        if (user is null)
         {
-            // Interim: ticket 04 adds the dummy-hash timing check and logging for bad credentials,
-            // and ticket 05 gives a User with no Role their own message. Neither gets a cookie.
-            ErrorMessage = "Invalid username or password.";
+            // Username only: the password tried must never reach the logs.
+            logger.LogWarning("Failed login for username {Username}", Username);
+            ErrorMessage = InvalidCredentialsMessage;
+            return Page();
+        }
+
+        var portal = PortalSelection.PortalFor(user.Role);
+        if (portal is null)
+        {
+            // Interim: ticket 05 gives a User with no Role their own message and logs it. No cookie either way.
+            ErrorMessage = InvalidCredentialsMessage;
             return Page();
         }
 
