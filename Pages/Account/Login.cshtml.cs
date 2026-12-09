@@ -26,7 +26,7 @@ public class LoginModel(UserCredentials credentials, ILogger<LoginModel> logger)
     {
     }
 
-    public async Task<IActionResult> OnPostAsync()
+    public async Task<IActionResult> OnPostAsync(string? returnUrl)
     {
         var user = await credentials.CheckAsync(Username, Password);
         if (user is null)
@@ -54,6 +54,9 @@ public class LoginModel(UserCredentials credentials, ILogger<LoginModel> logger)
             CookieAuthenticationDefaults.AuthenticationScheme);
         await HttpContext.SignInAsync(new ClaimsPrincipal(identity));
 
-        return Redirect(PortalPaths.Dashboard(portal.Value));
+        // Only back into their own Portal: a return URL for anywhere else falls back to the Dashboard.
+        return PortalSelection.PortalAt(returnUrl) is { } requested && PortalSelection.MayOpen(user.Role, requested)
+            ? LocalRedirect(returnUrl!)
+            : Redirect(PortalPaths.Dashboard(portal.Value));
     }
 }

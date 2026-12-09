@@ -28,8 +28,8 @@ builder.Services.AddScoped<UserCredentials>();
 builder.Services.AddRazorPages(options =>
 {
     // Whole folders, so every page added to a Portal later is protected too.
-    options.Conventions.AuthorizeFolder("/Admin", Policies.Admin);
-    options.Conventions.AuthorizeFolder("/User", Policies.Standard);
+    options.Conventions.AuthorizeFolder(PortalPaths.Dashboard(Portal.Admin), Policies.Admin);
+    options.Conventions.AuthorizeFolder(PortalPaths.Dashboard(Portal.User), Policies.Standard);
 });
 
 var app = builder.Build();
