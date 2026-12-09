@@ -64,6 +64,7 @@
                     <tr>
                         <th scope="col">Reference</th>
                         <th scope="col">Employee</th>
+                        <th scope="col">Employment</th>
                         <th scope="col">School &amp; Term</th>
                         <th scope="col">Status</th>
                         <th scope="col" class="text-end">Amount</th>
@@ -80,6 +81,19 @@
                             <td>
                                 <div class="fw-semibold text-dark">@claim.EmployeeName</div>
                                 <div class="small text-muted font-monospace">@claim.EmployeeId</div>
+                            </td>
+                            <td>
+                                <div>@(string.IsNullOrWhiteSpace(claim.Department) ? "No department" : claim.Department)</div>
+                                @if (!string.IsNullOrWhiteSpace(claim.ManagerName))
+                                {
+                                    <div class="small text-muted">Manager: @claim.ManagerName</div>
+                                }
+                                <div class="small text-muted">
+                                    @(claim.HireDate is { } hireDate ? $"Hired {hireDate:yyyy-MM-dd}" : "Hire date not recorded")
+                                </div>
+                                <div class="small text-muted">
+                                    @(claim.EmployeeIsFullTime ? "Full-time" : "Part-time"), @(claim.EmployeeIsActive ? "Active" : "Inactive")
+                                </div>
                             </td>
                             <td>
                                 <div>@(string.IsNullOrWhiteSpace(claim.School) ? "Tuition Claim" : claim.School)</div>

@@ -289,7 +289,8 @@ public sealed class TuitionClaimStore
 
             if (!claim.EmployeeIsActive ||
                 !claim.EmployeeIsFullTime ||
-                claim.TermStart.Value < claim.HireDate.AddDays(90))
+                claim.HireDate is not { } hireDate ||
+                claim.TermStart.Value < hireDate.AddDays(90))
             {
                 throw new InvalidOperationException("The employee must be active, full-time, and have at least 90 days of service when the term starts.");
             }

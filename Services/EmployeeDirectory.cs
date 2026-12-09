@@ -6,8 +6,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CIDM4390Final.Services;
 
-/// <summary>A Standard User linked to an employee record: someone who can start a Claim.</summary>
-public sealed record Employee(string EmployeeId, string Name);
+/// <summary>A Standard User linked to an employee record: someone who can start a Claim. Carries their employee profile.</summary>
+public sealed record Employee(string EmployeeId, string Name, EmploymentDetails Employment);
 
 /// <summary>Finds the Employee behind the signed-in User, reading their employee record from the database.</summary>
 public sealed class EmployeeDirectory(AppDbContext db)
@@ -26,7 +26,7 @@ public sealed class EmployeeDirectory(AppDbContext db)
         var normalized = User.NormalizeUsername(username);
         var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.NormalizedUsername == normalized);
         return user?.EmployeeId is { } employeeId
-            ? new Employee(employeeId, user.EmployeeName ?? user.Username)
+            ? new Employee(employeeId, user.EmployeeName ?? user.Username, user.Employment)
             : null;
     }
 }

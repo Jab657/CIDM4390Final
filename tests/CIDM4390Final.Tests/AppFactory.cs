@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -65,24 +66,53 @@ public class AppFactory : WebApplicationFactory<Program>
     /// Adds a User to this factory's database, with the password hashed the way the app hashes it.
     /// Does nothing if the username is already taken, so theory rows can share one User.
     /// Use a username unique to the test: the database is shared by every test in the class.
+    /// Without <paramref name="employment"/>, an employee profile records only the employee ID and name.
     /// </summary>
     public async Task AddUserAsync(
         string username,
         string password,
         Role? role,
         string? employeeId = null,
-        string? employeeName = null)
+        string? employeeName = null,
+        EmploymentDetails? employment = null)
     {
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>();
-        await DevelopmentData.AddUserIfMissingAsync(db, hasher, username, password, role, employeeId, employeeName);
+        await DevelopmentData.AddUserIfMissingAsync(
+            db, hasher, username, password, role, employeeId, employeeName, employment);
     }
 
-    /// <summary>Adds an Employee (a Standard User with an employee record) and returns a client signed in as them.</summary>
-    public async Task<HttpClient> SignedInEmployeeAsync(string username, string employeeId, string employeeName)
+    /// <summary>
+    /// Records new employment details on an existing User's employee profile, as HR Benefits would.
+    /// Setup only: the app has no screen for changing a profile.
+    /// </summary>
+    public async Task SetEmploymentAsync(string username, EmploymentDetails employment)
     {
-        await AddUserAsync(username, $"{username}-password-1", Role.Standard, employeeId, employeeName);
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var normalized = User.NormalizeUsername(username);
+        var user = await db.Users.SingleAsync(u => u.NormalizedUsername == normalized);
+        user.SetEmployment(employment);
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// A complete employee profile that passes every eligibility rule for any term starting after 2020:
+    /// hired long ago, active and full-time.
+    /// </summary>
+    public static EmploymentDetails EligibleEmployment { get; } =
+        new(new DateOnly(2015, 1, 5), IsActive: true, IsFullTime: true, "Testing", "Test Manager");
+
+    /// <summary>
+    /// Adds an Employee (a Standard User with an employee record) with this employee profile, or
+    /// <see cref="EligibleEmployment"/> when none is given, and returns a client signed in as them.
+    /// </summary>
+    public async Task<HttpClient> SignedInEmployeeAsync(
+        string username, string employeeId, string employeeName, EmploymentDetails? employment = null)
+    {
+        await AddUserAsync(
+            username, $"{username}-password-1", Role.Standard, employeeId, employeeName, employment ?? EligibleEmployment);
         var client = CreateCookieClient();
         await client.SignInAsync(username, $"{username}-password-1");
         return client;

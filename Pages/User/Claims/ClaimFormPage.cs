@@ -74,8 +74,14 @@ public abstract class ClaimFormPage(EmployeeDirectory employees, TuitionClaimSto
         var claim = Input.ToClaim();
         if (Draft is null)
         {
+            // The Employee's profile as it is now: later changes to it do not reach this Claim.
             claim.EmployeeId = employee.EmployeeId;
             claim.EmployeeName = employee.Name;
+            claim.HireDate = employee.Employment.HireDate;
+            claim.EmployeeIsActive = employee.Employment.IsActive;
+            claim.EmployeeIsFullTime = employee.Employment.IsFullTime;
+            claim.Department = employee.Employment.Department;
+            claim.ManagerName = employee.Employment.ManagerName;
         }
         else
         {

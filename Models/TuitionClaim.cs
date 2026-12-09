@@ -47,7 +47,8 @@ public sealed class TuitionClaim
     public string EmployeeName { get; set; } = "";
     public string Department { get; set; } = "";
     public string ManagerName { get; set; } = "";
-    public DateOnly HireDate { get; set; }
+    /// <summary>The Employee's hire date when the Claim was started, or <c>null</c> when their profile did not record it.</summary>
+    public DateOnly? HireDate { get; set; }
     public bool EmployeeIsActive { get; set; } = true;
     public bool EmployeeIsFullTime { get; set; } = true;
     public string School { get; set; } = "";

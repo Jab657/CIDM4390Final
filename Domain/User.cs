@@ -33,6 +33,34 @@ public class User
     /// <summary>Optional display name for the linked employee.</summary>
     public string? EmployeeName { get; private set; }
 
+    /// <summary>The date the employee was hired, or <c>null</c> when it is not recorded (an incomplete profile).</summary>
+    public DateOnly? HireDate { get; private set; }
+
+    /// <summary>Whether the employee is currently employed.</summary>
+    public bool IsActive { get; private set; } = true;
+
+    /// <summary>Whether the employee works full-time.</summary>
+    public bool IsFullTime { get; private set; } = true;
+
+    /// <summary>The department the employee works in.</summary>
+    public string Department { get; private set; } = "";
+
+    /// <summary>The name of the employee's manager.</summary>
+    public string ManagerName { get; private set; } = "";
+
+    /// <summary>The employment details recorded on this User's employee profile.</summary>
+    public EmploymentDetails Employment => new(HireDate, IsActive, IsFullTime, Department, ManagerName);
+
+    /// <summary>Records these employment details on the User's employee profile.</summary>
+    public void SetEmployment(EmploymentDetails employment)
+    {
+        HireDate = employment.HireDate;
+        IsActive = employment.IsActive;
+        IsFullTime = employment.IsFullTime;
+        Department = employment.Department.Trim();
+        ManagerName = employment.ManagerName.Trim();
+    }
+
     /// <summary>Assigns or clears the linked employee identifier and display name.</summary>
     public void SetEmployeeProfile(string? employeeId, string? employeeName)
     {

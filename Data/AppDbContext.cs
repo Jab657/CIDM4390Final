@@ -17,6 +17,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             user.Property(u => u.PasswordHash).IsRequired();
             // Stored by name so the database reads "Admin"/"Standard", and null for no Role.
             user.Property(u => u.Role).HasConversion<string>();
+            user.Ignore(u => u.Employment);
         });
     }
 }

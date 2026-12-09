@@ -66,6 +66,7 @@ public class RemoveDocumentsTests(AppFactory factory) : IClassFixture<AppFactory
         var claim = await store.SaveDraftAsync(new TuitionClaim
         {
             EmployeeId = "MP-6003",
+            HireDate = AppFactory.EligibleEmployment.HireDate,
             School = "Amarillo College",
             AcademicTerm = "Fall 2026",
             TermStart = new DateOnly(2026, 8, 24),
