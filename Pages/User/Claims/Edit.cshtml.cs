@@ -4,8 +4,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace CIDM4390Final.Pages.UserPortal.Claims;
 
 /// <summary>
-/// The Claim form for a Draft the Employee saved earlier. Saving again updates the same Draft.
-/// Any Claim that is not one of the signed-in Employee's Drafts is not found.
+/// The Claim form for a Draft or returned Claim. Saving again updates the Claim in place.
+/// Any Claim that is not an editable Claim of the signed-in Employee is not found.
 /// </summary>
 public class EditModel(EmployeeDirectory employees, TuitionClaimStore claims) : ClaimFormPage(employees, claims)
 {

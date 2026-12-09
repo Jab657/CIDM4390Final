@@ -92,6 +92,14 @@ public sealed class TuitionClaim
         Status is ClaimStatus.SubmittedToManager or ClaimStatus.AwaitingBenefits;
 
     [JsonIgnore]
+    public bool IsReturned =>
+        Status is ClaimStatus.ReturnedByManager or ClaimStatus.ReturnedByBenefits;
+
+    [JsonIgnore]
+    public bool IsEditableByEmployee =>
+        Status is ClaimStatus.Draft or ClaimStatus.ReturnedByManager or ClaimStatus.ReturnedByBenefits;
+
+    [JsonIgnore]
     public DateTime LastActivityAt =>
         History.Count > 0
             ? History.Max(entry => entry.At)
