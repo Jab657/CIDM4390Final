@@ -1,0 +1,56 @@
+using CIDM4390Final.Domain;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+
+namespace CIDM4390Final.Data;
+
+/// <summary>
+/// Prepares the database when the app starts in Development: applies migrations, then adds
+/// the test Users listed under <c>DevelopmentUsers</c> in configuration if they are missing.
+/// </summary>
+public static class DevelopmentData
+{
+    public static async Task InitializeAsync(IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>();
+        var config = scope.ServiceProvider.GetRequiredService<IConfiguration>();
+
+        await db.Database.MigrateAsync();
+
+        var admin = config.GetSection("DevelopmentUsers:Admin");
+        await AddUserIfMissingAsync(db, hasher, Required(admin, "Username"), Required(admin, "Password"), Role.Admin);
+
+        var standard = config.GetSection("DevelopmentUsers:Standard");
+        await AddUserIfMissingAsync(db, hasher, Required(standard, "Username"), Required(standard, "Password"), Role.Standard);
+
+        var noRole = config.GetSection("DevelopmentUsers:NoRole");
+        await AddUserIfMissingAsync(db, hasher, Required(noRole, "Username"), Required(noRole, "Password"), role: null);
+    }
+
+    /// <summary>
+    /// Adds a User with this password, hashed the way sign-in checks it, unless a User with
+    /// the same username (in any letter case) already exists.
+    /// </summary>
+    public static async Task AddUserIfMissingAsync(
+        AppDbContext db, IPasswordHasher<User> hasher, string username, string password, Role? role)
+    {
+        var normalized = User.NormalizeUsername(username);
+        if (await db.Users.AnyAsync(u => u.NormalizedUsername == normalized))
+        {
+            return;
+        }
+
+        var user = new User(username, role);
+        user.PasswordHash = hasher.HashPassword(user, password);
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+    }
+
+    private static string Required(IConfigurationSection testUser, string key) =>
+        testUser[key] is { Length: > 0 } value
+            ? value
+            : throw new InvalidOperationException(
+                $"Development configuration is missing '{testUser.Path}:{key}', needed to add the test User.");
+}
