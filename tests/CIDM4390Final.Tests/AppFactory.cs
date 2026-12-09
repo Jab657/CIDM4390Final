@@ -1,5 +1,10 @@
+using CIDM4390Final.Data;
+using CIDM4390Final.Domain;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CIDM4390Final.Tests;
 
@@ -32,6 +37,29 @@ public class AppFactory : WebApplicationFactory<Program>
             AllowAutoRedirect = false,
             HandleCookies = true,
         });
+
+    /// <summary>
+    /// Adds a User to this factory's database, with the password hashed the way the app hashes it.
+    /// Does nothing if the username is already taken, so theory rows can share one User.
+    /// Use a username unique to the test: the database is shared by every test in the class.
+    /// </summary>
+    public async Task AddUserAsync(string username, string password, Role? role)
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>();
+
+        var normalized = User.NormalizeUsername(username);
+        if (await db.Users.AnyAsync(u => u.NormalizedUsername == normalized))
+        {
+            return;
+        }
+
+        var user = new User(username, role);
+        user.PasswordHash = hasher.HashPassword(user, password);
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+    }
 
     protected override void Dispose(bool disposing)
     {

@@ -1,0 +1,9 @@
+@page
+@using System.Security.Claims
+@{
+    ViewData["Title"] = "User Portal";
+}
+
+<h1>User Portal</h1>
+<p>Hello, @User.Identity?.Name!</p>
+<p>Your Role: @User.FindFirstValue(ClaimTypes.Role)</p>
