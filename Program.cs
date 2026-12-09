@@ -47,6 +47,7 @@ builder.Services.AddRazorPages(options =>
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<TuitionClaimStore>();
 builder.Services.AddScoped<EmployeePortalService>();
+builder.Services.AddScoped<EmployeeDirectory>();
 
 var app = builder.Build();
 

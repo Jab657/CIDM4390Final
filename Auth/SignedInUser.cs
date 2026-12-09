@@ -16,15 +16,6 @@ public static class SignedInUser
     public static string? DashboardOf(ClaimsPrincipal user) =>
         PortalSelection.PortalFor(RoleOf(user)) is { } portal ? PortalPaths.Dashboard(portal) : null;
 
-    /// <summary>
-    /// The employee identifier for the signed-in User, falling back to their username when no explicit
-    /// employee ID claim is present, or <c>null</c> when nobody is signed in.
-    /// </summary>
-    public static string? EmployeeIdOf(ClaimsPrincipal user) =>
-        user.Identity?.IsAuthenticated == true
-            ? user.FindFirstValue(AppClaimTypes.EmployeeId) ?? user.Identity.Name
-            : null;
-
     /// <summary>The display name for the signed-in User.</summary>
     public static string? EmployeeNameOf(ClaimsPrincipal user) =>
         user.Identity?.IsAuthenticated == true
