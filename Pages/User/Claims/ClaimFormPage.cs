@@ -37,10 +37,10 @@ public abstract class ClaimFormPage(EmployeeDirectory employees, TuitionClaimSto
         return Employee is not null;
     }
 
-    /// <summary>The Claim with this identifier if it is a Draft filed under the signed-in Employee; otherwise <c>null</c>.</summary>
+    /// <summary>The Claim with this identifier if it is a Draft or returned Claim filed under the signed-in Employee; otherwise <c>null</c>.</summary>
     protected async Task<TuitionClaim?> OwnDraftAsync(string id) =>
         Employee is not null &&
-        await claims.GetClaimAsync(id) is { Status: ClaimStatus.Draft } claim &&
+        await claims.GetClaimAsync(id) is { IsEditableByEmployee: true } claim &&
         claim.IsFiledBy(Employee.EmployeeId)
             ? claim
             : null;
@@ -109,15 +109,21 @@ public abstract class ClaimFormPage(EmployeeDirectory employees, TuitionClaimSto
 
         if (!await AttachUploadsAsync(saved.Id, employee))
         {
-            // The rest of the Draft is saved. Show the form again for this Draft, so the next post updates it.
+            // The rest of the Claim is saved. Show the form again for this Claim, so the next post updates it.
             Draft = await claims.GetClaimAsync(saved.Id);
-            ModelState.AddModelError("", $"Draft {saved.Reference} was saved, but some files were not attached.");
+            var savedLabel = saved.IsReturned
+                ? $"Changes to claim {saved.Reference} were saved"
+                : $"Draft {saved.Reference} was saved";
+            ModelState.AddModelError("", $"{savedLabel}, but some files were not attached.");
             return Page();
         }
 
         if (action != ClaimForm.SubmitAction)
         {
-            ClaimBanner.Show(TempData, $"Draft {saved.Reference} saved.");
+            var savedBanner = saved.IsReturned
+                ? $"Changes to claim {saved.Reference} saved."
+                : $"Draft {saved.Reference} saved.";
+            ClaimBanner.Show(TempData, savedBanner);
             return RedirectToPage("/User/Index");
         }
 
@@ -139,8 +145,13 @@ public abstract class ClaimFormPage(EmployeeDirectory employees, TuitionClaimSto
         {
             try
             {
+                var wasReturned = saved.IsReturned;
                 var submitted = await claims.SubmitAsync(saved.Id, employee.Name);
-                ClaimBanner.Show(TempData, $"Claim {submitted.Reference} submitted — awaiting manager review");
+                var verb = wasReturned ? "resubmitted" : "submitted";
+                var destination = submitted.Status == ClaimStatus.AwaitingBenefits
+                    ? "awaiting HR Benefits review"
+                    : "awaiting manager review";
+                ClaimBanner.Show(TempData, $"Claim {submitted.Reference} {verb} — {destination}");
                 return RedirectToPage("/User/Index");
             }
             catch (InvalidOperationException error)

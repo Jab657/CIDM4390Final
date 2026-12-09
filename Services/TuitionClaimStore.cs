@@ -156,7 +156,7 @@ public sealed class TuitionClaimStore
             {
                 claim = Find(input.Id);
                 previousStatus = claim.Status;
-                if (claim.Status is not (ClaimStatus.Draft or ClaimStatus.ReturnedByManager or ClaimStatus.ReturnedByBenefits))
+                if (!claim.IsEditableByEmployee)
                 {
                     throw new InvalidOperationException("Only a draft or returned claim can be edited.");
                 }
@@ -174,7 +174,12 @@ public sealed class TuitionClaimStore
                 claim.Courses = input.Courses;
             }
 
-            AddEvent(claim, actor, isNew ? "Saved draft" : "Updated draft", fromStatus: previousStatus, toStatus: claim.Status);
+            var eventAction = isNew
+                ? "Saved draft"
+                : previousStatus == ClaimStatus.Draft
+                    ? "Updated draft"
+                    : "Updated claim";
+            AddEvent(claim, actor, eventAction, fromStatus: previousStatus, toStatus: claim.Status);
             await SaveAsync();
             return Clone(claim);
         }
@@ -217,7 +222,7 @@ public sealed class TuitionClaimStore
         try
         {
             var claim = Find(claimId);
-            if (claim.Status is not (ClaimStatus.Draft or ClaimStatus.ReturnedByManager or ClaimStatus.ReturnedByBenefits))
+            if (!claim.IsEditableByEmployee)
             {
                 throw new InvalidOperationException("Evidence can only be added to a draft or returned claim.");
             }
@@ -253,7 +258,8 @@ public sealed class TuitionClaimStore
     }
 
     /// <summary>
-    /// Removes a document from a Draft and deletes its stored file. Refuses any Claim that is not a Draft.
+    /// Removes a document from a Draft or returned Claim and deletes its stored file.
+    /// Refuses any Claim that is not a Draft or returned Claim.
     /// </summary>
     public async Task RemoveDocumentAsync(string claimId, string documentId, string actor)
     {
@@ -261,15 +267,15 @@ public sealed class TuitionClaimStore
         try
         {
             var claim = Find(claimId);
-            if (claim.Status != ClaimStatus.Draft)
+            if (!claim.IsEditableByEmployee)
             {
-                throw new InvalidOperationException("Documents can only be removed from a draft.");
+                throw new InvalidOperationException("Documents can only be removed from a draft or returned claim.");
             }
 
             var document = claim.Documents.FirstOrDefault(item => item.Id == documentId)
                 ?? throw new InvalidOperationException("The requested document could not be found.");
             claim.Documents.Remove(document);
-            AddEvent(claim, actor, $"Removed {document.Kind.ToLowerInvariant()} evidence");
+            AddEvent(claim, actor, $"Removed {document.Kind.ToLowerInvariant()} evidence", fromStatus: claim.Status, toStatus: claim.Status);
             await SaveAsync();
 
             // After the save, so a failed save never leaves the Claim listing a document whose file is gone.
@@ -290,7 +296,7 @@ public sealed class TuitionClaimStore
         try
         {
             var claim = Find(id);
-            if (claim.Status is not (ClaimStatus.Draft or ClaimStatus.ReturnedByManager or ClaimStatus.ReturnedByBenefits))
+            if (!claim.IsEditableByEmployee)
             {
                 throw new InvalidOperationException("This claim is not ready to be submitted.");
             }
@@ -397,7 +403,8 @@ public sealed class TuitionClaimStore
             claim.PaymentEvidenceVerified = false;
             claim.CompletionEvidenceVerified = false;
             claim.RequiresManagerReview = false;
-            AddEvent(claim, actor, "Submitted claim", fromStatus: previousStatus, toStatus: claim.Status);
+            var submitAction = previousStatus == ClaimStatus.Draft ? "Submitted claim" : "Resubmitted claim";
+            AddEvent(claim, actor, submitAction, fromStatus: previousStatus, toStatus: claim.Status);
             await SaveAsync();
             return Clone(claim);
         }
@@ -815,16 +822,11 @@ public sealed class TuitionClaimStore
         ?? throw new InvalidOperationException("The requested claim could not be found.");
 
     private static bool HasSubstantiveChanges(TuitionClaim current, TuitionClaim input) =>
-        current.WorkPurpose != input.WorkPurpose ||
+        !string.Equals(current.WorkPurpose?.Trim() ?? "", input.WorkPurpose?.Trim() ?? "", StringComparison.Ordinal) ||
         current.Courses.Count != input.Courses.Count ||
         current.Courses.Zip(input.Courses).Any(pair =>
-            pair.First.CourseCode != pair.Second.CourseCode ||
-            pair.First.Title != pair.Second.Title ||
-            pair.First.TuitionPaid != pair.Second.TuitionPaid ||
-            pair.First.MandatoryFeesPaid != pair.Second.MandatoryFeesPaid ||
-            pair.First.ExcludedCosts != pair.Second.ExcludedCosts ||
-            pair.First.ScholarshipsAndDiscounts != pair.Second.ScholarshipsAndDiscounts ||
-            pair.First.Grade != pair.Second.Grade);
+            !string.Equals(pair.First.CourseCode?.Trim() ?? "", pair.Second.CourseCode?.Trim() ?? "", StringComparison.Ordinal) ||
+            !string.Equals(pair.First.Title?.Trim() ?? "", pair.Second.Title?.Trim() ?? "", StringComparison.Ordinal));
 
     private DateTime UtcNow => _clock.GetUtcNow().UtcDateTime;
 
