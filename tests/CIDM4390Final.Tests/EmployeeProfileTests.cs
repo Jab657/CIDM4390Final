@@ -113,7 +113,11 @@ public partial class EmployeeProfileTests(AppFactory factory) : IClassFixture<Ap
         var admin = factory.CreateCookieClient();
         await admin.SignInAsync("ep_admin", "ep-admin-password-1");
         var overview = await admin.GetStringAsync("/Admin");
-        return TableRows().Matches(overview).Select(match => match.Value).Single(row => row.Contains(reference));
+        return TableRows().Matches(overview)
+            .Select(match => match.Value)
+            .First(row =>
+                row.Contains(reference) &&
+                (row.Contains("Hired ") || row.Contains("Hire date not recorded")));
     }
 
     [GeneratedRegex("<tr>.*?</tr>", RegexOptions.Singleline)]

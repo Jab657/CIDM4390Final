@@ -222,6 +222,50 @@ else
                                     {
                                         <div class="small text-muted mt-1">@record.StatusDetail</div>
                                     }
+                                    @if (!string.IsNullOrWhiteSpace(record.DecisionReason) &&
+                                         !string.Equals(record.DecisionReason, record.StatusDetail, StringComparison.Ordinal))
+                                    {
+                                        <div class="small text-dark mt-1">@record.DecisionReason</div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(record.ReviewedBy))
+                                    {
+                                        <div class="small text-muted mt-1">
+                                            Reviewed by @record.ReviewedBy
+                                            @if (record.ReviewedAt.HasValue)
+                                            {
+                                                <span>on @record.ReviewedAt.Value.ToString("MMM d, yyyy")</span>
+                                            }
+                                        </div>
+                                    }
+                                    @if (record.History is { Count: > 0 })
+                                    {
+                                        <details class="mt-2 small">
+                                            <summary class="text-primary" style="cursor: pointer;">
+                                                View history (@record.History.Count)
+                                            </summary>
+                                            <ul class="list-unstyled mt-2 mb-0 ps-2 border-start">
+                                                @foreach (var entry in record.History)
+                                                {
+                                                    <li class="mb-2">
+                                                        <div class="fw-semibold">@entry.Action</div>
+                                                        @if (entry.FromStatus.HasValue || entry.ToStatus.HasValue)
+                                                        {
+                                                            <div class="text-muted">
+                                                                @(entry.FromStatus?.ToDisplayLabel() ?? "Start") &rarr; @(entry.ToStatus?.ToDisplayLabel() ?? "")
+                                                            </div>
+                                                        }
+                                                        <div class="text-muted">
+                                                            @entry.Actor &middot; @entry.At.ToString("MMM d, yyyy h:mm tt 'UTC'")
+                                                        </div>
+                                                        @if (!string.IsNullOrWhiteSpace(entry.Reason))
+                                                        {
+                                                            <div class="text-dark">@entry.Reason</div>
+                                                        }
+                                                    </li>
+                                                }
+                                            </ul>
+                                        </details>
+                                    }
                                 </td>
                                 <td class="text-end fw-semibold text-nowrap">
                                     @record.Amount.ToString("C")

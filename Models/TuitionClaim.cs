@@ -63,7 +63,10 @@ public sealed class TuitionClaim
     public DateTime CreatedAt { get; set; }
     public DateTime? SubmittedAt { get; set; }
     public DateTime? ApprovedAt { get; set; }
+    public DateTime? DeniedAt { get; set; }
     public DateTime? PaidAt { get; set; }
+    public string? ReviewedBy { get; set; }
+    public DateTime? ReviewedAt { get; set; }
     public decimal? ApprovedAmount { get; set; }
     public decimal PaidAmount { get; set; }
     public string? PaymentReference { get; set; }
@@ -83,6 +86,16 @@ public sealed class TuitionClaim
     public decimal EligibleAmount => Courses
         .Where(course => course.HasQualifyingGrade)
         .Sum(course => course.EligibleAmount);
+
+    [JsonIgnore]
+    public bool IsAwaitingReview =>
+        Status is ClaimStatus.SubmittedToManager or ClaimStatus.AwaitingBenefits;
+
+    [JsonIgnore]
+    public DateTime LastActivityAt =>
+        History.Count > 0
+            ? History.Max(entry => entry.At)
+            : (PaidAt ?? ApprovedAt ?? DeniedAt ?? SubmittedAt ?? CreatedAt);
 }
 
 public sealed class CourseCharge
@@ -137,6 +150,8 @@ public sealed class ClaimEvent
     public DateTime At { get; set; }
     public string Actor { get; set; } = "";
     public string Action { get; set; } = "";
+    public ClaimStatus? FromStatus { get; set; }
+    public ClaimStatus? ToStatus { get; set; }
     public string? Reason { get; set; }
 }
 
@@ -147,3 +162,30 @@ public sealed record ApprovalEstimate(
     decimal TermAvailable,
     decimal AnnualAvailable,
     decimal PotentialApproval);
+
+public static class ClaimStatusExtensions
+{
+    public static string ToDisplayLabel(this ClaimStatus status) => status switch
+    {
+        ClaimStatus.Draft => "Draft",
+        ClaimStatus.SubmittedToManager => "Manager Review",
+        ClaimStatus.ReturnedByManager => "Returned (Manager)",
+        ClaimStatus.AwaitingBenefits => "Benefits Review",
+        ClaimStatus.ReturnedByBenefits => "Returned (Benefits)",
+        ClaimStatus.ApprovedAwaitingPayment => "Approved",
+        ClaimStatus.Paid => "Paid",
+        ClaimStatus.Denied => "Denied",
+        _ => status.ToString()
+    };
+
+    public static string ToBadgeClass(this ClaimStatus status) => status switch
+    {
+        ClaimStatus.Paid => "portal-badge portal-badge-paid",
+        ClaimStatus.ApprovedAwaitingPayment => "portal-badge portal-badge-approved",
+        ClaimStatus.SubmittedToManager or ClaimStatus.AwaitingBenefits => "portal-badge portal-badge-pending",
+        ClaimStatus.ReturnedByManager or ClaimStatus.ReturnedByBenefits => "portal-badge portal-badge-action",
+        ClaimStatus.Draft => "portal-badge portal-badge-draft",
+        ClaimStatus.Denied => "portal-badge portal-badge-denied",
+        _ => "portal-badge portal-badge-draft"
+    };
+}
