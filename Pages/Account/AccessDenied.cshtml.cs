@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using CIDM4390Final.Auth;
 using CIDM4390Final.Domain;
 using Microsoft.AspNetCore.Mvc;
@@ -20,7 +19,7 @@ public class AccessDeniedModel(ILogger<AccessDeniedModel> logger) : PageModel
             return Redirect("/Account/Login");
         }
 
-        var role = Enum.TryParse<Role>(User.FindFirstValue(ClaimTypes.Role), out var parsed) ? parsed : (Role?)null;
+        var role = SignedInUser.RoleOf(User);
         var portal = PortalSelection.PortalFor(role);
         if (portal is null)
         {

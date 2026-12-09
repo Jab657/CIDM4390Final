@@ -22,9 +22,9 @@ public class LoginModel(UserCredentials credentials, ILogger<LoginModel> logger)
 
     public string? ErrorMessage { get; private set; }
 
-    public void OnGet()
-    {
-    }
+    public IActionResult OnGet() =>
+        // Already signed in: no need to sign in again.
+        SignedInUser.DashboardOf(User) is { } dashboard ? Redirect(dashboard) : Page();
 
     public async Task<IActionResult> OnPostAsync(string? returnUrl)
     {

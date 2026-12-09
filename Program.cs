@@ -17,6 +17,18 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     {
         options.LoginPath = "/Account/Login";
         options.AccessDeniedPath = "/Account/AccessDenied";
+
+        // A browser-session cookie (sign-in never sets IsPersistent, and there is no "Remember me")
+        // that also ends after 30 minutes without a request.
+        options.ExpireTimeSpan = TimeSpan.FromMinutes(30);
+        options.SlidingExpiration = true;
+        options.Events.OnValidatePrincipal = context =>
+        {
+            // Sliding expiration alone only renews once half the time has passed; renew on every request
+            // so the 30 minutes always count from the last one.
+            context.ShouldRenew = true;
+            return Task.CompletedTask;
+        };
     });
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy(Policies.Admin, policy => policy.RequireRole(nameof(Role.Admin)))
