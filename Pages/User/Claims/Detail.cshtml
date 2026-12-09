@@ -1,0 +1,350 @@
+@page "{id}"
+@using CIDM4390Final.Models
+@using CIDM4390Final.Pages.UserPortal.Claims
+@model DetailModel
+@{
+    var claim = Model.Claim;
+    ViewData["Title"] = Model.Employee is null
+        ? "Claim Details"
+        : $"Claim {claim.Reference}";
+}
+
+<div class="mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <a asp-page="/User/Index" class="btn btn-outline-secondary btn-sm">&larr; Back to User Portal</a>
+    @if (Model.Employee is not null && claim.IsEditableByEmployee)
+    {
+        <a asp-page="/User/Claims/Edit" asp-route-id="@claim.Id" class="btn btn-primary btn-sm">
+            @(claim.IsReturned ? "Edit & resubmit" : "Edit draft")
+        </a>
+    }
+</div>
+
+@if (Model.Employee is null)
+{
+    <partial name="_NoEmployeeRecord" />
+}
+else
+{
+    <section class="portal-header mb-4">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-3">
+            <div>
+                <span class="portal-eyebrow">Tuition Reimbursement</span>
+                <h1 class="mb-1">
+                    Claim <span class="font-monospace">@claim.Reference</span>
+                </h1>
+                <p class="text-muted mb-0">
+                    @(string.IsNullOrWhiteSpace(claim.School) ? "Tuition Claim" : claim.School)
+                    @if (!string.IsNullOrWhiteSpace(claim.AcademicTerm))
+                    {
+                        <span>&middot; @claim.AcademicTerm</span>
+                    }
+                </p>
+            </div>
+            <div class="d-flex flex-column align-items-md-end gap-2">
+                <div class="portal-employee-chip">
+                    <span class="portal-employee-name">@Model.Employee.Name</span>
+                    <span class="portal-employee-id">ID: @Model.Employee.EmployeeId</span>
+                </div>
+                <div class="text-md-end">
+                    <span class="@claim.Status.ToBadgeClass() fs-6 px-3 py-2">@claim.Status.ToDisplayLabel()</span>
+                    @if (!string.IsNullOrWhiteSpace(claim.ActionNeeded))
+                    {
+                        <div class="small text-muted mt-1">Next: @claim.ActionNeeded</div>
+                    }
+                </div>
+            </div>
+        </div>
+    </section>
+
+    @if (claim.IsReturned && !string.IsNullOrWhiteSpace(claim.ReturnReason))
+    {
+        <div class="alert alert-warning mb-4" role="alert" data-return-reason>
+            <div class="fw-semibold mb-1">
+                Returned by @(claim.Status == ClaimStatus.ReturnedByManager ? "Manager" : "HR Benefits")
+                @if (!string.IsNullOrWhiteSpace(claim.ReviewedBy))
+                {
+                    <span>(@claim.ReviewedBy)</span>
+                }
+            </div>
+            <div>@claim.ReturnReason</div>
+        </div>
+    }
+    else if (claim.Status == ClaimStatus.Denied && !string.IsNullOrWhiteSpace(claim.DecisionReason))
+    {
+        <div class="alert alert-danger mb-4" role="alert">
+            <div class="fw-semibold mb-1">Denial Reason</div>
+            <div>@claim.DecisionReason</div>
+        </div>
+    }
+
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <section class="card portal-panel mb-4" aria-label="Claim details">
+                <div class="card-header bg-white py-3">
+                    <h2 class="h5 mb-0">Claim Details</h2>
+                </div>
+                <div class="card-body">
+                    <dl class="row mb-0">
+                        <dt class="col-sm-4 text-muted">Department &amp; Manager</dt>
+                        <dd class="col-sm-8">
+                            @(string.IsNullOrWhiteSpace(claim.Department) ? "N/A" : claim.Department)
+                            @if (!string.IsNullOrWhiteSpace(claim.ManagerName))
+                            {
+                                <span>&middot; Manager: @claim.ManagerName</span>
+                            }
+                        </dd>
+
+                        <dt class="col-sm-4 text-muted">School &amp; Term</dt>
+                        <dd class="col-sm-8">
+                            @(string.IsNullOrWhiteSpace(claim.School) ? "Not specified" : claim.School)
+                            @if (!string.IsNullOrWhiteSpace(claim.AcademicTerm))
+                            {
+                                <span>&middot; @claim.AcademicTerm</span>
+                            }
+                            @if (claim.TermStart.HasValue && claim.TermEnd.HasValue)
+                            {
+                                <div class="small text-muted">
+                                    @claim.TermStart.Value.ToString("MMM d, yyyy") &ndash; @claim.TermEnd.Value.ToString("MMM d, yyyy")
+                                </div>
+                            }
+                        </dd>
+
+                        <dt class="col-sm-4 text-muted">Work Purpose</dt>
+                        <dd class="col-sm-8">@(string.IsNullOrWhiteSpace(claim.WorkPurpose) ? "Not provided" : claim.WorkPurpose)</dd>
+
+                        <dt class="col-sm-4 text-muted">Submitted</dt>
+                        <dd class="col-sm-8">
+                            @(claim.SubmittedAt?.ToString("MMM d, yyyy h:mm tt 'UTC'") ?? "Not submitted")
+                        </dd>
+
+                        @if (!string.IsNullOrWhiteSpace(claim.DecisionReason))
+                        {
+                            <dt class="col-sm-4 text-muted">Decision Reason / Note</dt>
+                            <dd class="col-sm-8">@claim.DecisionReason</dd>
+                        }
+
+                        @if (!string.IsNullOrWhiteSpace(claim.ReturnReason))
+                        {
+                            <dt class="col-sm-4 text-muted">Return Reason</dt>
+                            <dd class="col-sm-8 text-warning-emphasis">@claim.ReturnReason</dd>
+                        }
+
+                        @if (!string.IsNullOrWhiteSpace(claim.ReviewedBy))
+                        {
+                            <dt class="col-sm-4 text-muted">Last Reviewed By</dt>
+                            <dd class="col-sm-8">
+                                @claim.ReviewedBy
+                                @if (claim.ReviewedAt.HasValue)
+                                {
+                                    <span class="text-muted">on @claim.ReviewedAt.Value.ToString("MMM d, yyyy h:mm tt 'UTC'")</span>
+                                }
+                            </dd>
+                        }
+                    </dl>
+                </div>
+            </section>
+
+            <section class="card portal-panel mb-4" aria-label="Courses and amounts">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                    <h2 class="h5 mb-0">Courses &amp; Eligible Costs</h2>
+                    <span class="small text-muted">
+                        Requested: <strong>@claim.RequestedAmount.ToString("C")</strong> &middot;
+                        Eligible: <strong>@claim.EligibleAmount.ToString("C")</strong>
+                    </span>
+                </div>
+                @if (claim.Courses.Count == 0)
+                {
+                    <div class="card-body text-muted">No courses recorded on this claim.</div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0 portal-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Course</th>
+                                    <th scope="col">Grade</th>
+                                    <th scope="col" class="text-end">Tuition</th>
+                                    <th scope="col" class="text-end">Fees</th>
+                                    <th scope="col" class="text-end">Excluded Costs</th>
+                                    <th scope="col" class="text-end">Discounts</th>
+                                    <th scope="col" class="text-end">Eligible</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var course in claim.Courses)
+                                {
+                                    <tr>
+                                        <td>
+                                            <div class="fw-semibold">@(string.IsNullOrWhiteSpace(course.Title) ? "Untitled course" : course.Title)</div>
+                                            @if (!string.IsNullOrWhiteSpace(course.CourseCode))
+                                            {
+                                                <div class="small text-muted font-monospace">@course.CourseCode</div>
+                                            }
+                                        </td>
+                                        <td>
+                                            <span class="badge @(course.HasQualifyingGrade ? "text-bg-success" : "text-bg-secondary")">
+                                                @(string.IsNullOrWhiteSpace(course.Grade) ? "N/A" : course.Grade)
+                                            </span>
+                                        </td>
+                                        <td class="text-end">@course.TuitionPaid.ToString("C")</td>
+                                        <td class="text-end">@course.MandatoryFeesPaid.ToString("C")</td>
+                                        <td class="text-end">@course.ExcludedCosts.ToString("C")</td>
+                                        <td class="text-end">@course.ScholarshipsAndDiscounts.ToString("C")</td>
+                                        <td class="text-end fw-semibold">@course.EligibleAmount.ToString("C")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+
+            <section class="card portal-panel mb-4" aria-label="Uploaded documents">
+                <div class="card-header bg-white py-3">
+                    <h2 class="h5 mb-0">Documents</h2>
+                </div>
+                @if (claim.Documents.Count == 0)
+                {
+                    <div class="card-body text-muted">No documents uploaded for this claim.</div>
+                }
+                else
+                {
+                    <ul class="list-group list-group-flush">
+                        @foreach (var doc in claim.Documents)
+                        {
+                            <li class="list-group-item d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 py-3" data-document>
+                                <div>
+                                    <div class="fw-semibold">
+                                        <span class="badge text-bg-light border me-2">@DetailModel.DocumentKindLabel(doc.Kind)</span>
+                                        @if (!string.IsNullOrWhiteSpace(doc.StorageName))
+                                        {
+                                            <a asp-page="/User/Claims/Document"
+                                               asp-route-claimId="@claim.Id"
+                                               asp-route-documentId="@doc.Id">@doc.FileName</a>
+                                        }
+                                        else
+                                        {
+                                            @doc.FileName
+                                        }
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(doc.Note))
+                                    {
+                                        <div class="small text-muted mt-1">@doc.Note</div>
+                                    }
+                                </div>
+                                @if (string.IsNullOrWhiteSpace(doc.StorageName))
+                                {
+                                    <div>
+                                        <span class="badge text-bg-secondary">Sample Attachment</span>
+                                    </div>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+
+            <section class="card portal-panel" aria-label="Claim history">
+                <div class="card-header bg-white py-3">
+                    <h2 class="h5 mb-0">Claim History</h2>
+                </div>
+                @if (Model.SortedHistory.Count == 0)
+                {
+                    <div class="card-body text-muted">No status changes or actions recorded yet.</div>
+                }
+                else
+                {
+                    <ul class="list-group list-group-flush">
+                        @foreach (var entry in Model.SortedHistory)
+                        {
+                            <li class="list-group-item py-3">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                    <div>
+                                        <span class="fw-semibold">@entry.Action</span>
+                                        @if (entry.FromStatus.HasValue || entry.ToStatus.HasValue)
+                                        {
+                                            <span class="ms-2 small">
+                                                @if (entry.FromStatus.HasValue)
+                                                {
+                                                    <span class="@entry.FromStatus.Value.ToBadgeClass()">@entry.FromStatus.Value.ToDisplayLabel()</span>
+                                                    <span class="mx-1 text-muted">&rarr;</span>
+                                                }
+                                                @if (entry.ToStatus.HasValue)
+                                                {
+                                                    <span class="@entry.ToStatus.Value.ToBadgeClass()">@entry.ToStatus.Value.ToDisplayLabel()</span>
+                                                }
+                                            </span>
+                                        }
+                                    </div>
+                                    <span class="small text-muted">@entry.At.ToString("MMM d, yyyy h:mm tt 'UTC'")</span>
+                                </div>
+                                <div class="small text-muted mt-1">Actor: <strong>@entry.Actor</strong></div>
+                                @if (!string.IsNullOrWhiteSpace(entry.Reason))
+                                {
+                                    <div class="mt-2 p-2 bg-light border rounded small">
+                                        <span class="fw-semibold">Comment / Reason:</span> @entry.Reason
+                                    </div>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+        </div>
+
+        <div class="col-lg-4">
+            <section class="card portal-panel" aria-label="Financial and payment summary">
+                <div class="card-header bg-white py-3">
+                    <h2 class="h5 mb-0">Financial &amp; Payment Summary</h2>
+                </div>
+                <div class="card-body">
+                    <div class="d-flex justify-content-between mb-2">
+                        <span class="text-muted">Requested Amount</span>
+                        <span class="fw-semibold">@claim.RequestedAmount.ToString("C")</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-2">
+                        <span class="text-muted">Eligible Amount</span>
+                        <span class="fw-semibold">@claim.EligibleAmount.ToString("C")</span>
+                    </div>
+                    @if (claim.ApprovedAmount.HasValue)
+                    {
+                        <div class="d-flex justify-content-between mb-2">
+                            <span class="text-muted">Approved Amount</span>
+                            <span class="fw-semibold text-primary">@claim.ApprovedAmount.Value.ToString("C")</span>
+                        </div>
+                    }
+                    @if (claim.Status == ClaimStatus.Paid || claim.PaidAmount > 0)
+                    {
+                        <hr />
+                        <div class="d-flex justify-content-between mb-2">
+                            <span class="fw-semibold">Paid Amount</span>
+                            <span class="fw-bold text-success">@claim.PaidAmount.ToString("C")</span>
+                        </div>
+                        @if (claim.PaidAt.HasValue)
+                        {
+                            <div class="d-flex justify-content-between mb-2 small">
+                                <span class="text-muted">Payment Date</span>
+                                <span>@claim.PaidAt.Value.ToString("MMM d, yyyy")</span>
+                            </div>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(claim.PaymentReference))
+                        {
+                            <div class="d-flex justify-content-between mb-2 small">
+                                <span class="text-muted">Payment Reference</span>
+                                <span class="font-monospace">@claim.PaymentReference</span>
+                            </div>
+                        }
+                    }
+                    @if (!string.IsNullOrWhiteSpace(claim.PaymentIssue))
+                    {
+                        <div class="alert alert-warning small mt-3 mb-0 py-2" role="alert">
+                            <div class="fw-semibold">Payment Issue</div>
+                            <div>@claim.PaymentIssue</div>
+                        </div>
+                    }
+                </div>
+            </section>
+        </div>
+    </div>
+}
