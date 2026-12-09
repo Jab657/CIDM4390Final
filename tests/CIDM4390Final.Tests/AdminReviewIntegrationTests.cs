@@ -115,6 +115,7 @@ public partial class AdminReviewIntegrationTests(IsolatedClaimsAppFactory factor
         var reviewHtml = await adminClient.GetStringAsync($"/Admin/Review/{submitted.Id}");
         Assert.Contains(submitted.Reference, reviewHtml);
         Assert.Contains("Corporate Finance", reviewHtml);
+        Assert.Contains("Excluded Costs", reviewHtml);
         Assert.Contains("tuition-receipt.pdf", reviewHtml);
         Assert.Contains("Claim History", reviewHtml);
 
@@ -203,6 +204,82 @@ public partial class AdminReviewIntegrationTests(IsolatedClaimsAppFactory factor
         Assert.Contains("TR-1043", empHtml);
         Assert.Contains("Denied", empHtml);
         Assert.Contains("Receipt does not show proof of payment.", empHtml);
+    }
+
+    [Theory]
+    [InlineData("C", true)]
+    [InlineData("Pass", true)]
+    [InlineData("C-", false)]
+    [InlineData("Fail", false)]
+    public async Task Claim_submitted_through_form_shows_grade_and_excluded_costs_on_review_and_only_qualifying_grades_can_be_approved(
+        string grade, bool qualifies)
+    {
+        var client = await factory.SignedInEmployeeAsync($"emp_grade_{grade.Replace("-", "minus")}", $"MP-88{grade.Length}{(qualifies ? 1 : 0)}", "Pat Lee");
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var fields = new Dictionary<string, string>
+        {
+            ["Input.Institution"] = "State University",
+            ["Input.TermName"] = "Fall 2026",
+            ["Input.TermStart"] = today.AddDays(-90).ToString("yyyy-MM-dd"),
+            ["Input.TermEnd"] = today.AddDays(-5).ToString("yyyy-MM-dd"),
+            ["Input.WorkPurpose"] = "Directly supports team analytics.",
+            ["Input.Courses[0].CourseCode"] = "CS-310",
+            ["Input.Courses[0].CourseName"] = "Applied Analytics",
+            ["Input.Courses[0].Grade"] = grade,
+            ["Input.Courses[0].TuitionPaid"] = "1000.00",
+            ["Input.Courses[0].MandatoryFees"] = "100.00",
+            ["Input.Courses[0].ExcludedCosts"] = "150.00",
+            ["Input.Courses[0].ScholarshipsAndDiscounts"] = "50.00",
+        };
+        var files = new[]
+        {
+            ClaimFormHelpers.Pdf(ClaimFormHelpers.ProofOfPaymentField, "receipt.pdf"),
+            ClaimFormHelpers.Pdf(ClaimFormHelpers.CompletionRecordField, "grades.pdf"),
+        };
+
+        var submitResponse = await client.PostClaimFormAsync(fields, action: "submit", files: files);
+        var dashboard = await client.FollowAsync(submitResponse);
+        var reference = Assert.Single(ClaimFormHelpers.HistoryReferences(dashboard));
+
+        var store = factory.Services.GetRequiredService<TuitionClaimStore>();
+        var submitted = (await store.GetClaimsAsync()).Single(c => c.Reference == reference);
+
+        Assert.Equal(1200.00m, submitted.RequestedAmount);
+        Assert.Equal(qualifies ? 1050.00m : 0m, submitted.EligibleAmount);
+
+        var adminUsername = $"adm_grade_{grade.Replace("-", "minus")}";
+        await factory.AddUserAsync(adminUsername, "adm-password-1", Role.Admin);
+        var adminClient = factory.CreateCookieClient();
+        await adminClient.SignInAsync(adminUsername, "adm-password-1");
+
+        var reviewHtml = await adminClient.GetStringAsync($"/Admin/Review/{submitted.Id}");
+        Assert.Contains("Excluded Costs", reviewHtml);
+        Assert.Contains("$150.00", reviewHtml);
+        Assert.Contains($">{grade}<", Regex.Replace(reviewHtml, @"\s+", " ").Replace("> ", ">").Replace(" <", "<"));
+
+        var token = AntiforgeryToken().Match(reviewHtml).Groups[1].Value;
+        var approveResponse = await adminClient.PostAsync($"/Admin/Review/{submitted.Id}", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = token,
+            ["Action"] = "approve",
+            ["PaymentEvidenceVerified"] = "true",
+            ["CompletionEvidenceVerified"] = "true",
+            ["VerifiedCosts[0]"] = qualifies ? "1050.00" : "0.00",
+        }));
+
+        if (qualifies)
+        {
+            Assert.Equal(HttpStatusCode.Redirect, approveResponse.StatusCode);
+            var approvedReview = await adminClient.GetStringAsync($"/Admin/Review/{submitted.Id}");
+            Assert.Contains("Approved", approvedReview);
+            Assert.Contains("$1,050.00", approvedReview);
+        }
+        else
+        {
+            Assert.Equal(HttpStatusCode.OK, approveResponse.StatusCode);
+            var errorHtml = await approveResponse.Content.ReadAsStringAsync();
+            Assert.Contains("This claim has $0.00 in eligible costs and cannot be approved.", errorHtml);
+        }
     }
 
     [GeneratedRegex("""name="__RequestVerificationToken" type="hidden" value="([^"]+)" """)]

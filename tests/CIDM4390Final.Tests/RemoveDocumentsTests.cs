@@ -16,6 +16,7 @@ public class RemoveDocumentsTests(AppFactory factory) : IClassFixture<AppFactory
         ["Input.TermEnd"] = "2026-12-11",
         ["Input.WorkPurpose"] = "Supports my analyst role.",
         ["Input.Courses[0].CourseName"] = "Data Mining",
+        ["Input.Courses[0].Grade"] = "A",
         ["Input.Courses[0].TuitionPaid"] = "900",
     };
 
@@ -72,7 +73,7 @@ public class RemoveDocumentsTests(AppFactory factory) : IClassFixture<AppFactory
             TermStart = new DateOnly(2026, 8, 24),
             TermEnd = new DateOnly(2026, 12, 11),
             WorkPurpose = "Supports my role.",
-            Courses = [new CourseCharge { Title = "Statistics", TuitionPaid = 500 }],
+            Courses = [new CourseCharge { Title = "Statistics", Grade = "A", TuitionPaid = 500 }],
         }, "Test");
         var documents = new List<ClaimDocument>();
         foreach (var kind in new[] { ClaimDocument.ProofOfPayment, ClaimDocument.ProofOfPayment, ClaimDocument.CompletionRecord })

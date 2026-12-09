@@ -100,6 +100,30 @@ public sealed class TuitionClaim
 
 public sealed class CourseCharge
 {
+    /// <summary>Standard grades accepted on a course row, in display order.</summary>
+    public static readonly IReadOnlyList<string> ValidGrades =
+        ["A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-", "F", "Pass", "Fail"];
+
+    private static readonly HashSet<string> QualifyingGrades =
+        new(["A", "A-", "B+", "B", "B-", "C+", "C", "Pass"], StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Whether <paramref name="grade"/> is one of <see cref="ValidGrades"/> (ignoring case and surrounding whitespace).</summary>
+    public static bool IsValidGrade(string? grade) =>
+        !string.IsNullOrWhiteSpace(grade) &&
+        ValidGrades.Contains(grade.Trim(), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Canonical casing for <paramref name="grade"/> when valid, or trimmed text otherwise.</summary>
+    public static string NormalizeGrade(string? grade)
+    {
+        if (string.IsNullOrWhiteSpace(grade))
+        {
+            return "";
+        }
+
+        var trimmed = grade.Trim();
+        return ValidGrades.FirstOrDefault(valid => string.Equals(valid, trimmed, StringComparison.OrdinalIgnoreCase)) ?? trimmed;
+    }
+
     public string CourseCode { get; set; } = "";
     public string Title { get; set; } = "";
     public decimal TuitionPaid { get; set; }
@@ -118,9 +142,7 @@ public sealed class CourseCharge
         Math.Max(0, TuitionPaid + MandatoryFeesPaid - ScholarshipsAndDiscounts);
 
     [JsonIgnore]
-    public bool HasQualifyingGrade =>
-        new[] { "A", "A-", "B+", "B", "B-", "C+", "C", "PASS" }
-            .Contains(Grade.Trim(), StringComparer.OrdinalIgnoreCase);
+    public bool HasQualifyingGrade => QualifyingGrades.Contains(Grade.Trim());
 
     [JsonIgnore]
     public decimal EligibleAmount =>

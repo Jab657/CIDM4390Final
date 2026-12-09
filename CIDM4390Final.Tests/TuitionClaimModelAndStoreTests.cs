@@ -14,12 +14,26 @@ public sealed class TuitionClaimModelAndStoreTests
     [InlineData("C-", false)]
     [InlineData("D", false)]
     [InlineData("F", false)]
+    [InlineData("Fail", false)]
     [InlineData("", false)]
     public void CourseCharge_HasQualifyingGrade_EvaluatesPassingGrades(string grade, bool expected)
     {
         var course = new CourseCharge { Grade = grade };
 
         Assert.Equal(expected, course.HasQualifyingGrade);
+    }
+
+    [Theory]
+    [InlineData("A", true)]
+    [InlineData("c-", true)]
+    [InlineData("Pass", true)]
+    [InlineData("fail", true)]
+    [InlineData("Z", false)]
+    [InlineData("100", false)]
+    [InlineData("", false)]
+    public void CourseCharge_IsValidGrade_AcceptsStandardAndPassFailGradesOnly(string grade, bool expected)
+    {
+        Assert.Equal(expected, CourseCharge.IsValidGrade(grade));
     }
 
     [Fact]
@@ -77,6 +91,48 @@ public sealed class TuitionClaimModelAndStoreTests
         };
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => store.SaveDraftAsync(invalid, "Jordan Ellis"));
+    }
+
+    [Fact]
+    public async Task TuitionClaimStore_SaveDraftAsync_RejectsInvalidGrade()
+    {
+        using var root = new TempContentRoot();
+        var store = new TuitionClaimStore(root.Environment);
+        await store.InitializeAsync();
+
+        var invalid = new TuitionClaim
+        {
+            EmployeeId = "MP-1001",
+            Courses = [new CourseCharge { Title = "Bad", TuitionPaid = 100m, Grade = "Z" }]
+        };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.SaveDraftAsync(invalid, "Jordan Ellis"));
+    }
+
+    [Fact]
+    public async Task TuitionClaimStore_SubmitAsync_RejectsMissingGrade()
+    {
+        using var root = new TempContentRoot();
+        var store = new TuitionClaimStore(root.Environment);
+        await store.InitializeAsync();
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var draft = await store.SaveDraftAsync(new TuitionClaim
+        {
+            EmployeeId = "MP-2001",
+            EmployeeName = "Test Employee",
+            HireDate = today.AddYears(-2),
+            EmployeeIsActive = true,
+            EmployeeIsFullTime = true,
+            School = "Test University",
+            AcademicTerm = "Fall 2026",
+            TermStart = today.AddDays(-90),
+            TermEnd = today.AddDays(-5),
+            WorkPurpose = "Job-related technical skills",
+            Courses = [new CourseCharge { Title = "Systems", TuitionPaid = 1800m, Grade = "" }]
+        }, "Test Employee");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.SubmitAsync(draft.Id, "Test Employee"));
     }
 
     [Fact]

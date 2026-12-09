@@ -34,6 +34,7 @@ public class SubmitAClaimTests : IClassFixture<AppFactory>
         ["Input.WorkPurpose"] = "Builds the reporting skills my team needs.",
         ["Input.Courses[0].CourseCode"] = "CIDM 4390",
         ["Input.Courses[0].CourseName"] = courseName,
+        ["Input.Courses[0].Grade"] = "A",
         ["Input.Courses[0].TuitionPaid"] = "1250.50",
     };
 
@@ -120,6 +121,8 @@ public class SubmitAClaimTests : IClassFixture<AppFactory>
     [InlineData("Input.Courses[0].CourseName", "", "Input.Courses[0].CourseName", "Enter the course name.", "7201")]
     [InlineData("Input.Courses[0].TuitionPaid", "0", "Input.Courses[0].TuitionPaid", "Tuition paid must be more than zero.", "7202")]
     [InlineData("Input.Courses[0].TuitionPaid", "", "Input.Courses[0].TuitionPaid", "Tuition paid must be more than zero.", "7203")]
+    [InlineData("Input.Courses[0].Grade", "", "Input.Courses[0].Grade", "Select a grade.", "7204")]
+    [InlineData("Input.Courses[0].Grade", "Z", "Input.Courses[0].Grade", "Select a valid grade (A through F, Pass, or Fail).", "7205")]
     public async Task A_course_with_no_name_or_no_tuition_paid_gives_an_inline_error_on_Submit(
         string field, string value, string errorField, string error, string id)
     {
@@ -140,12 +143,14 @@ public class SubmitAClaimTests : IClassFixture<AppFactory>
         var fields = CompleteFields();
         fields.Remove("Input.Courses[0].CourseCode");
         fields.Remove("Input.Courses[0].CourseName");
+        fields.Remove("Input.Courses[0].Grade");
         fields.Remove("Input.Courses[0].TuitionPaid");
 
         var response = await SubmitNewAsync(client, fields, BothDocuments);
 
         var page = await response.Content.ReadAsStringAsync();
         Assert.Equal("Enter the course name.", FieldError(page, "Input.Courses[0].CourseName"));
+        Assert.Equal("Select a grade.", FieldError(page, "Input.Courses[0].Grade"));
         Assert.Equal("Tuition paid must be more than zero.", FieldError(page, "Input.Courses[0].TuitionPaid"));
     }
 

@@ -119,6 +119,18 @@ public sealed class TuitionClaimStore
             throw new InvalidOperationException("Course costs and discounts cannot be negative.");
         }
 
+        if (input.Courses.Any(course =>
+                !string.IsNullOrWhiteSpace(course.Grade) &&
+                !CourseCharge.IsValidGrade(course.Grade)))
+        {
+            throw new InvalidOperationException("Enter a valid grade (A through F, Pass, or Fail) for each course.");
+        }
+
+        foreach (var course in input.Courses)
+        {
+            course.Grade = CourseCharge.NormalizeGrade(course.Grade);
+        }
+
         await _gate.WaitAsync();
         try
         {
@@ -296,10 +308,10 @@ public sealed class TuitionClaimStore
                 claim.TermEnd is null ||
                 claim.TermStart > claim.TermEnd ||
                 claim.Courses.Count == 0 ||
-                claim.Courses.Any(course => string.IsNullOrWhiteSpace(course.Title)) ||
+                claim.Courses.Any(course => string.IsNullOrWhiteSpace(course.Title) || !CourseCharge.IsValidGrade(course.Grade)) ||
                 string.IsNullOrWhiteSpace(claim.WorkPurpose))
             {
-                throw new InvalidOperationException("Complete the school, term dates, at least one course, and work-purpose fields before submitting.");
+                throw new InvalidOperationException("Complete the school, term dates, at least one course with a valid grade, and work-purpose fields before submitting.");
             }
 
             var missingDocuments = new[]

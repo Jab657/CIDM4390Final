@@ -1,4 +1,5 @@
 @model CIDM4390Final.Pages.UserPortal.Claims.ClaimForm
+@using CIDM4390Final.Models
 @using CIDM4390Final.Pages.UserPortal.Claims
 @* The Claim form's fields. Render with for="Input" so the posted names match the page's Input property. *@
 
@@ -47,22 +48,39 @@
             <input asp-for="Courses[i].CourseCode" class="form-control" placeholder="Optional" />
             <span asp-validation-for="Courses[i].CourseCode" class="text-danger small"></span>
         </div>
-        <div class="col-md-9">
+        <div class="col-md-6">
             <label asp-for="Courses[i].CourseName" class="form-label"></label>
             <input asp-for="Courses[i].CourseName" class="form-control" />
             <span asp-validation-for="Courses[i].CourseName" class="text-danger small"></span>
         </div>
-        <div class="col-md-4">
+        <div class="col-md-3">
+            <label asp-for="Courses[i].Grade" class="form-label"></label>
+            <select asp-for="Courses[i].Grade" class="form-select">
+                <option value="">Select grade...</option>
+                @foreach (var grade in CourseCharge.ValidGrades)
+                {
+                    <option value="@grade">@grade</option>
+                }
+            </select>
+            <span asp-validation-for="Courses[i].Grade" class="text-danger small"></span>
+        </div>
+        <div class="col-md-3">
             <label asp-for="Courses[i].TuitionPaid" class="form-label"></label>
             <input asp-for="Courses[i].TuitionPaid" class="form-control" step="0.01" />
             <span asp-validation-for="Courses[i].TuitionPaid" class="text-danger small"></span>
         </div>
-        <div class="col-md-4">
+        <div class="col-md-3">
             <label asp-for="Courses[i].MandatoryFees" class="form-label"></label>
             <input asp-for="Courses[i].MandatoryFees" class="form-control" step="0.01" />
             <span asp-validation-for="Courses[i].MandatoryFees" class="text-danger small"></span>
         </div>
-        <div class="col-md-4">
+        <div class="col-md-3">
+            <label asp-for="Courses[i].ExcludedCosts" class="form-label"></label>
+            <input asp-for="Courses[i].ExcludedCosts" class="form-control" step="0.01" />
+            <div class="form-text">Books, parking, and late fees (not reimbursed).</div>
+            <span asp-validation-for="Courses[i].ExcludedCosts" class="text-danger small"></span>
+        </div>
+        <div class="col-md-3">
             <label asp-for="Courses[i].ScholarshipsAndDiscounts" class="form-label"></label>
             <input asp-for="Courses[i].ScholarshipsAndDiscounts" class="form-control" step="0.01" />
             <span asp-validation-for="Courses[i].ScholarshipsAndDiscounts" class="text-danger small"></span>

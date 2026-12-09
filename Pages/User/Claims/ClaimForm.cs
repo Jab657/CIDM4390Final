@@ -134,6 +134,10 @@ public sealed class ClaimForm
             {
                 yield return ($"{row}.{nameof(CourseForm.CourseName)}", "Enter the course name.");
             }
+            if (string.IsNullOrWhiteSpace(course.Grade))
+            {
+                yield return ($"{row}.{nameof(CourseForm.Grade)}", "Select a grade.");
+            }
             if (course.TuitionPaid is not > 0)
             {
                 yield return ($"{row}.{nameof(CourseForm.TuitionPaid)}", "Tuition paid must be more than zero.");
@@ -178,6 +182,10 @@ public sealed class CourseForm
     [StringLength(200)]
     public string? CourseName { get; set; }
 
+    [Display(Name = "Grade")]
+    [ValidGrade(ErrorMessage = "Select a valid grade (A through F, Pass, or Fail).")]
+    public string? Grade { get; set; }
+
     [Display(Name = "Tuition paid")]
     [Range(typeof(decimal), "0", NoUpperLimit, ErrorMessage = "Tuition paid cannot be negative.")]
     public decimal? TuitionPaid { get; set; }
@@ -186,6 +194,10 @@ public sealed class CourseForm
     [Range(typeof(decimal), "0", NoUpperLimit, ErrorMessage = "Mandatory fees cannot be negative.")]
     public decimal? MandatoryFees { get; set; }
 
+    [Display(Name = "Excluded costs")]
+    [Range(typeof(decimal), "0", NoUpperLimit, ErrorMessage = "Excluded costs cannot be negative.")]
+    public decimal? ExcludedCosts { get; set; }
+
     [Display(Name = "Scholarships and discounts")]
     [Range(typeof(decimal), "0", NoUpperLimit, ErrorMessage = "Scholarships and discounts cannot be negative.")]
     public decimal? ScholarshipsAndDiscounts { get; set; }
@@ -193,8 +205,10 @@ public sealed class CourseForm
     public bool IsBlank =>
         string.IsNullOrWhiteSpace(CourseCode) &&
         string.IsNullOrWhiteSpace(CourseName) &&
+        string.IsNullOrWhiteSpace(Grade) &&
         TuitionPaid is null &&
         MandatoryFees is null &&
+        ExcludedCosts is null &&
         ScholarshipsAndDiscounts is null;
 
     /// <summary>A course row filled in with a saved course's values.</summary>
@@ -202,8 +216,10 @@ public sealed class CourseForm
     {
         CourseCode = charge.CourseCode,
         CourseName = charge.Title,
+        Grade = string.IsNullOrWhiteSpace(charge.Grade) ? null : CourseCharge.NormalizeGrade(charge.Grade),
         TuitionPaid = charge.TuitionPaid,
         MandatoryFees = charge.MandatoryFeesPaid,
+        ExcludedCosts = charge.ExcludedCosts,
         ScholarshipsAndDiscounts = charge.ScholarshipsAndDiscounts,
     };
 
@@ -211,8 +227,10 @@ public sealed class CourseForm
     {
         CourseCode = CourseCode?.Trim() ?? "",
         Title = CourseName?.Trim() ?? "",
+        Grade = CourseCharge.NormalizeGrade(Grade),
         TuitionPaid = TuitionPaid ?? 0,
         MandatoryFeesPaid = MandatoryFees ?? 0,
+        ExcludedCosts = ExcludedCosts ?? 0,
         ScholarshipsAndDiscounts = ScholarshipsAndDiscounts ?? 0,
     };
 }
