@@ -6,8 +6,8 @@ namespace CIDM4390Final.Services;
 
 public sealed class TuitionClaimStore
 {
-    private const decimal TermLimit = 4000m;
-    private const decimal AnnualLimit = 8000m;
+    public const decimal TermLimit = 4000m;
+    public const decimal AnnualLimit = 8000m;
     private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".pdf", ".jpg", ".jpeg", ".png"
@@ -770,25 +770,35 @@ public sealed class TuitionClaimStore
         }
     }
 
+    /// <summary>The benefit allowance consumed by a Claim (only Approved awaiting payment or Paid Claims consume allowance).</summary>
+    public static decimal AllowanceConsumedAmount(TuitionClaim claim) => claim.Status switch
+    {
+        ClaimStatus.ApprovedAwaitingPayment => claim.ApprovedAmount ?? 0m,
+        ClaimStatus.Paid => claim.PaidAmount > 0 ? claim.PaidAmount : (claim.ApprovedAmount ?? 0m),
+        _ => 0m
+    };
+
+    /// <summary>Whether two Claims belong to the same academic term (matching trimmed term name and term dates).</summary>
+    public static bool IsSameTerm(TuitionClaim first, TuitionClaim second) =>
+        string.Equals(first.AcademicTerm.Trim(), second.AcademicTerm.Trim(), StringComparison.OrdinalIgnoreCase) &&
+        first.TermStart == second.TermStart &&
+        first.TermEnd == second.TermEnd;
+
     private ApprovalEstimate CalculateEstimate(TuitionClaim claim)
     {
         var benefitYear = claim.TermEnd?.Year;
         var approvedClaims = _claims.Where(item =>
             item.Id != claim.Id &&
-            item.EmployeeId == claim.EmployeeId &&
-            item.ApprovedAmount.HasValue &&
-            item.Status is ClaimStatus.ApprovedAwaitingPayment or ClaimStatus.Paid);
+            item.IsFiledBy(claim.EmployeeId) &&
+            AllowanceConsumedAmount(item) > 0);
         var annualUsed = benefitYear is null
             ? 0
             : approvedClaims
                 .Where(item => item.TermEnd?.Year == benefitYear)
-                .Sum(item => item.ApprovedAmount!.Value);
+                .Sum(AllowanceConsumedAmount);
         var termUsed = approvedClaims
-            .Where(item =>
-                item.AcademicTerm == claim.AcademicTerm &&
-                item.TermStart == claim.TermStart &&
-                item.TermEnd == claim.TermEnd)
-            .Sum(item => item.ApprovedAmount!.Value);
+            .Where(item => IsSameTerm(item, claim))
+            .Sum(AllowanceConsumedAmount);
         var termAvailable = Math.Max(0, TermLimit - termUsed);
         var annualAvailable = Math.Max(0, AnnualLimit - annualUsed);
         return new ApprovalEstimate(

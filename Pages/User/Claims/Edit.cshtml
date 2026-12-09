@@ -43,6 +43,11 @@
 }
 else
 {
+    @if (Model.AllowanceView is { } allowanceView)
+    {
+        <partial name="_AllowanceSummary" model="allowanceView" />
+    }
+
     <form method="post" enctype="multipart/form-data" class="card portal-panel" novalidate>
         <div class="card-body">
             @if (Model.Draft is { IsReturned: true } returnedClaim)

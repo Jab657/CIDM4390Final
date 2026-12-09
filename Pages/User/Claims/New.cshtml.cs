@@ -8,7 +8,10 @@ namespace CIDM4390Final.Pages.UserPortal.Claims;
 /// after the Draft was saved (a file was refused, or Submit failed), it carries the Draft's identifier so the next
 /// post updates that Draft.
 /// </summary>
-public class NewModel(EmployeeDirectory employees, TuitionClaimStore claims) : ClaimFormPage(employees, claims)
+public class NewModel(
+    EmployeeDirectory employees,
+    TuitionClaimStore claims,
+    EmployeePortalService portalService) : ClaimFormPage(employees, claims, portalService)
 {
     /// <summary>The identifier of the Draft this form already saved, if any. Only the Employee's own Draft is accepted.</summary>
     [BindProperty]

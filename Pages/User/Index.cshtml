@@ -76,9 +76,18 @@ else
         </div>
     </section>
 
+    @if (Model.AllowanceView is { } allowanceView)
+    {
+        <partial name="_AllowanceSummary" model="allowanceView" />
+    }
+
     <section class="card portal-panel mb-4" aria-label="Filter and sort claims">
         <div class="card-body">
             <form method="get" class="row g-3 align-items-end">
+                @if (!string.IsNullOrWhiteSpace(Model.AllowanceTerm))
+                {
+                    <input type="hidden" name="AllowanceTerm" value="@Model.AllowanceTerm" />
+                }
                 <div class="col-sm-6 col-lg-3">
                     <label asp-for="StartDate" class="form-label small fw-semibold">From Date</label>
                     <input asp-for="StartDate" type="date" class="form-control form-control-sm" />
@@ -160,6 +169,7 @@ else
                             <th scope="col">
                                 <a class="portal-sort-link"
                                    asp-page="/User/Index"
+                                   asp-route-AllowanceTerm="@Model.AllowanceTerm"
                                    asp-route-StartDate="@(Model.StartDate?.ToString("yyyy-MM-dd"))"
                                    asp-route-EndDate="@(Model.EndDate?.ToString("yyyy-MM-dd"))"
                                    asp-route-Status="@Model.Status"
@@ -171,6 +181,7 @@ else
                             <th scope="col">
                                 <a class="portal-sort-link"
                                    asp-page="/User/Index"
+                                   asp-route-AllowanceTerm="@Model.AllowanceTerm"
                                    asp-route-StartDate="@(Model.StartDate?.ToString("yyyy-MM-dd"))"
                                    asp-route-EndDate="@(Model.EndDate?.ToString("yyyy-MM-dd"))"
                                    asp-route-Status="@Model.Status"
@@ -182,6 +193,7 @@ else
                             <th scope="col" class="text-end">
                                 <a class="portal-sort-link"
                                    asp-page="/User/Index"
+                                   asp-route-AllowanceTerm="@Model.AllowanceTerm"
                                    asp-route-StartDate="@(Model.StartDate?.ToString("yyyy-MM-dd"))"
                                    asp-route-EndDate="@(Model.EndDate?.ToString("yyyy-MM-dd"))"
                                    asp-route-Status="@Model.Status"
