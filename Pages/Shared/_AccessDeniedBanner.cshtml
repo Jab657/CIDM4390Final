@@ -1,0 +1,8 @@
+@using CIDM4390Final.Auth
+@{
+    var message = AccessDeniedBanner.Take(TempData);
+}
+@if (message is not null)
+{
+    <div class="alert alert-danger" role="alert">@message</div>
+}

@@ -4,6 +4,7 @@
     ViewData["Title"] = "User Portal";
 }
 
+<partial name="_AccessDeniedBanner" />
 <h1>User Portal</h1>
 <p>Hello, @User.Identity?.Name!</p>
 <p>Your Role: @User.FindFirstValue(ClaimTypes.Role)</p>
