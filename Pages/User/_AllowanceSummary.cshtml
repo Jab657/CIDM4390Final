@@ -1,0 +1,114 @@
+@model CIDM4390Final.Pages.UserPortal.AllowanceSummaryView
+@{
+    var summary = Model.Summary;
+    var termPercent = summary.TermLimit > 0
+        ? Math.Clamp((int)Math.Round(summary.TermUsed / summary.TermLimit * 100m), 0, 100)
+        : 0;
+    var annualPercent = summary.AnnualLimit > 0
+        ? Math.Clamp((int)Math.Round(summary.AnnualUsed / summary.AnnualLimit * 100m), 0, 100)
+        : 0;
+    var duplicateLabels = summary.AvailableTerms
+        .GroupBy(t => t.TermLabel, StringComparer.OrdinalIgnoreCase)
+        .Where(g => g.Count() > 1)
+        .Select(g => g.Key)
+        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+}
+
+<section class="card portal-panel mb-4" aria-label="Allowance summary" data-allowance-summary>
+    <div class="card-header bg-white py-3 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2">
+        <div>
+            <h2 class="h5 mb-0">Allowance Summary</h2>
+            <p class="small text-muted mb-0">
+                Term: <strong>@summary.TermLabel</strong> &middot;
+                Calendar Year: <strong>@summary.BenefitYear</strong>
+            </p>
+        </div>
+        @if (Model.ShowTermSwitcher && summary.AvailableTerms.Count > 1)
+        {
+            <div class="d-flex flex-wrap align-items-center gap-1" aria-label="Switch allowance term">
+                <span class="small text-muted me-1">Term:</span>
+                @foreach (var term in summary.AvailableTerms)
+                {
+                    var isSelected = string.Equals(term.Key, summary.SelectedTermKey, StringComparison.OrdinalIgnoreCase);
+                    var buttonLabel = duplicateLabels.Contains(term.TermLabel) && term.TermEnd.HasValue
+                        ? $"{term.TermLabel} ({term.TermEnd.Value:MMM d})"
+                        : term.TermLabel;
+                    <a asp-page="/User/Index"
+                       asp-route-AllowanceTerm="@term.Key"
+                       asp-route-StartDate="@(Model.StartDate?.ToString("yyyy-MM-dd"))"
+                       asp-route-EndDate="@(Model.EndDate?.ToString("yyyy-MM-dd"))"
+                       asp-route-Status="@Model.Status"
+                       asp-route-SortBy="@Model.SortBy"
+                       asp-route-SortDir="@Model.SortDir"
+                       class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-secondary")">
+                        @buttonLabel
+                    </a>
+                }
+            </div>
+        }
+    </div>
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="@(Model.Compact ? "col-12" : "col-md-6")">
+                <div class="border rounded-3 p-3 h-100 bg-light-subtle" data-term-allowance>
+                    <div class="d-flex justify-content-between align-items-baseline mb-1">
+                        <span class="portal-kpi-label mb-0">Remaining Term Allowance</span>
+                        <span class="badge text-bg-light border">@summary.TermLabel</span>
+                    </div>
+                    <div class="portal-kpi-value @(summary.TermRemaining > 0 ? "text-primary" : "text-danger")">
+                        @summary.TermRemaining.ToString("C")
+                    </div>
+                    <div class="portal-kpi-note mb-2">
+                        of @summary.TermLimit.ToString("C") term limit &middot; @summary.TermUsed.ToString("C") used
+                        @if (summary.TermApprovedPendingPayment > 0 || summary.TermPaid > 0)
+                        {
+                            <span>(@summary.TermApprovedPendingPayment.ToString("C") approved, @summary.TermPaid.ToString("C") paid)</span>
+                        }
+                    </div>
+                    <div class="progress" style="height: 6px;" role="progressbar" aria-label="Term allowance used" aria-valuenow="@termPercent" aria-valuemin="0" aria-valuemax="100">
+                        <div class="progress-bar @(summary.TermRemaining > 0 ? "bg-primary" : "bg-danger")" style="width: @termPercent%"></div>
+                    </div>
+                    @if (summary.TermPendingReview > 0)
+                    {
+                        <div class="small text-muted mt-2">
+                            @summary.TermPendingReview.ToString("C") pending review (not deducted until approved)
+                        </div>
+                    }
+                </div>
+            </div>
+            <div class="@(Model.Compact ? "col-12" : "col-md-6")">
+                <div class="border rounded-3 p-3 h-100 bg-light-subtle" data-annual-allowance>
+                    <div class="d-flex justify-content-between align-items-baseline mb-1">
+                        <span class="portal-kpi-label mb-0">Remaining Calendar-Year Allowance</span>
+                        <span class="badge text-bg-light border">@summary.BenefitYear</span>
+                    </div>
+                    <div class="portal-kpi-value @(summary.AnnualRemaining > 0 ? "text-success" : "text-danger")">
+                        @summary.AnnualRemaining.ToString("C")
+                    </div>
+                    <div class="portal-kpi-note mb-2">
+                        of @summary.AnnualLimit.ToString("C") calendar-year limit &middot; @summary.AnnualUsed.ToString("C") used
+                        @if (summary.AnnualApprovedPendingPayment > 0 || summary.AnnualPaid > 0)
+                        {
+                            <span>(@summary.AnnualApprovedPendingPayment.ToString("C") approved, @summary.AnnualPaid.ToString("C") paid)</span>
+                        }
+                    </div>
+                    <div class="progress" style="height: 6px;" role="progressbar" aria-label="Calendar-year allowance used" aria-valuenow="@annualPercent" aria-valuemin="0" aria-valuemax="100">
+                        <div class="progress-bar @(summary.AnnualRemaining > 0 ? "bg-success" : "bg-danger")" style="width: @annualPercent%"></div>
+                    </div>
+                    @if (summary.AnnualPendingReview > 0)
+                    {
+                        <div class="small text-muted mt-2">
+                            @summary.AnnualPendingReview.ToString("C") pending review (not deducted until approved)
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+        @if (summary.TermRemaining > summary.AnnualRemaining)
+        {
+            <div class="alert alert-info small mt-3 mb-0 py-2" role="status">
+                You can still claim up to <strong>@summary.EffectiveRemaining.ToString("C")</strong> for <strong>@summary.TermLabel</strong> (capped by your remaining @summary.BenefitYear calendar-year allowance).
+            </div>
+        }
+    </div>
+</section>

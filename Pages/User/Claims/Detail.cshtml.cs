@@ -10,11 +10,15 @@ namespace CIDM4390Final.Pages.UserPortal.Claims;
 /// documents, status, payment details, and history.
 /// Any Claim not filed under the signed-in Employee is not found.
 /// </summary>
-public class DetailModel(EmployeeDirectory employees, TuitionClaimStore claims) : PageModel
+public class DetailModel(
+    EmployeeDirectory employees,
+    TuitionClaimStore claims,
+    EmployeePortalService portalService) : PageModel
 {
     public Employee? Employee { get; private set; }
     public TuitionClaim Claim { get; private set; } = new();
     public IReadOnlyList<ClaimEvent> SortedHistory { get; private set; } = [];
+    public AllowanceSummaryView? AllowanceView { get; private set; }
 
     public async Task<IActionResult> OnGetAsync(string id)
     {
@@ -37,6 +41,9 @@ public class DetailModel(EmployeeDirectory employees, TuitionClaimStore claims) 
 
         Claim = claim;
         SortedHistory = claim.History.OrderByDescending(entry => entry.At).ToList();
+        AllowanceView = new AllowanceSummaryView(
+            await portalService.GetAllowanceSummaryForClaimAsync(claim),
+            Compact: true);
         return Page();
     }
 

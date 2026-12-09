@@ -34,11 +34,26 @@ public class IndexModel : PageModel
     [BindProperty(SupportsGet = true)]
     public string SortDir { get; set; } = "desc";
 
+    [BindProperty(SupportsGet = true)]
+    public string? AllowanceTerm { get; set; }
+
     public PortalResult Portal { get; private set; } = new(
         "",
         "",
         [],
         new PortalSummary(0m, 0m, 0, 0));
+
+    public AllowanceSummaryView? AllowanceView => Portal.Allowance is { } allowance
+        ? new AllowanceSummaryView(
+            allowance,
+            ShowTermSwitcher: true,
+            Compact: false,
+            StartDate: StartDate,
+            EndDate: EndDate,
+            Status: Status,
+            SortBy: SortBy,
+            SortDir: SortDir)
+        : null;
 
     public bool HasActiveFilters =>
         StartDate.HasValue || EndDate.HasValue || Status.HasValue;
@@ -58,7 +73,7 @@ public class IndexModel : PageModel
         SortBy = NormalizeSortBy(SortBy);
         SortDir = string.Equals(SortDir, "asc", StringComparison.OrdinalIgnoreCase) ? "asc" : "desc";
 
-        var query = new PortalQuery(StartDate, EndDate, Status, SortBy, SortDir);
+        var query = new PortalQuery(StartDate, EndDate, Status, SortBy, SortDir, AllowanceTerm);
         Portal = await _portalService.GetEmployeePortalAsync(Employee.EmployeeId, Employee.Name, query);
 
         return Page();

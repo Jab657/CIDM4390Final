@@ -345,6 +345,13 @@ else
                     }
                 </div>
             </section>
+
+            @if (Model.AllowanceView is { } allowanceView)
+            {
+                <div class="mt-4">
+                    <partial name="_AllowanceSummary" model="allowanceView" />
+                </div>
+            }
         </div>
     </div>
 }

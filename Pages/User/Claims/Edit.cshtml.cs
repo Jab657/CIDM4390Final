@@ -7,7 +7,10 @@ namespace CIDM4390Final.Pages.UserPortal.Claims;
 /// The Claim form for a Draft or returned Claim. Saving again updates the Claim in place.
 /// Any Claim that is not an editable Claim of the signed-in Employee is not found.
 /// </summary>
-public class EditModel(EmployeeDirectory employees, TuitionClaimStore claims) : ClaimFormPage(employees, claims)
+public class EditModel(
+    EmployeeDirectory employees,
+    TuitionClaimStore claims,
+    EmployeePortalService portalService) : ClaimFormPage(employees, claims, portalService)
 {
     public async Task<IActionResult> OnGetAsync(string id)
     {

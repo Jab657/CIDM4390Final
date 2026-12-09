@@ -2,6 +2,7 @@ using CIDM4390Final.Auth;
 using CIDM4390Final.Models;
 using CIDM4390Final.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace CIDM4390Final.Pages.UserPortal.Claims;
@@ -12,7 +13,10 @@ namespace CIDM4390Final.Pages.UserPortal.Claims;
 /// </summary>
 [RequestSizeLimit(MaxRequestBytes)]
 [RequestFormLimits(MultipartBodyLengthLimit = MaxRequestBytes)]
-public abstract class ClaimFormPage(EmployeeDirectory employees, TuitionClaimStore claims) : PageModel
+public abstract class ClaimFormPage(
+    EmployeeDirectory employees,
+    TuitionClaimStore claims,
+    EmployeePortalService portalService) : PageModel
 {
     // Room for a full set of documents at the largest size, plus the form's own fields.
     private const long MaxRequestBytes = 2 * TuitionClaim.MaxDocumentsPerKind * TuitionClaim.MaxDocumentBytes + 1024 * 1024;
@@ -29,6 +33,26 @@ public abstract class ClaimFormPage(EmployeeDirectory employees, TuitionClaimSto
 
     /// <summary>The documents of this type attached to the Draft so far.</summary>
     public IEnumerable<ClaimDocument> DocumentsOf(string kind) => Draft?.DocumentsOf(kind) ?? [];
+
+    /// <summary>The Employee's remaining term and calendar-year allowances for the form context.</summary>
+    public AllowanceSummary? Allowance { get; private set; }
+
+    public AllowanceSummaryView? AllowanceView => Allowance is { } allowance
+        ? new AllowanceSummaryView(allowance)
+        : null;
+
+    public override async Task OnPageHandlerExecutionAsync(
+        PageHandlerExecutingContext context,
+        PageHandlerExecutionDelegate next)
+    {
+        var executed = await next();
+        if (executed.Result is PageResult && Employee is { } employee)
+        {
+            Allowance = Draft is not null
+                ? await portalService.GetAllowanceSummaryForClaimAsync(Draft)
+                : await portalService.GetAllowanceSummaryAsync(employee.EmployeeId);
+        }
+    }
 
     /// <summary>Finds the signed-in Employee and says whether there is one.</summary>
     protected async Task<bool> FindEmployeeAsync()
