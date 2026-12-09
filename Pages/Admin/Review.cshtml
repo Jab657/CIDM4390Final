@@ -1,5 +1,6 @@
 @page "{id?}"
 @using CIDM4390Final.Models
+@using CIDM4390Final.Services
 @model CIDM4390Final.Pages.AdminPortal.ReviewModel
 @{
     ViewData["Title"] = $"Review Claim {Model.Claim.Reference}";
@@ -182,6 +183,114 @@
             }
         </section>
 
+        <section class="card portal-panel mb-4" aria-label="Prior claims" data-prior-claims>
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-start gap-2">
+                <div>
+                    <h2 class="h5 mb-0">Prior Claims (Same Term &amp; Benefit Year)</h2>
+                    <p class="small text-muted mb-0">
+                        Other claims for @claim.EmployeeName in @(string.IsNullOrWhiteSpace(claim.AcademicTerm) ? "this term" : claim.AcademicTerm)@(Model.BenefitYear.HasValue ? $" or benefit year {Model.BenefitYear}" : "").
+                    </p>
+                </div>
+                <span class="badge text-bg-light border">@Model.PriorClaims.Count</span>
+            </div>
+            @if (Model.PriorClaims.Count == 0)
+            {
+                <div class="card-body text-muted">
+                    No prior claims for this employee in the same term or benefit year.
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 portal-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Claim</th>
+                                <th scope="col">Term</th>
+                                <th scope="col">Status</th>
+                                <th scope="col" class="text-end">Requested</th>
+                                <th scope="col" class="text-end">Eligible</th>
+                                <th scope="col" class="text-end">Approved / Paid</th>
+                                <th scope="col" class="text-end">Details</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var prior in Model.PriorClaims)
+                            {
+                                var isSameTerm = TuitionClaimStore.IsSameTerm(prior, claim);
+                                var consumed = TuitionClaimStore.AllowanceConsumedAmount(prior);
+                                var courseSummary = string.Join(", ", prior.Courses
+                                    .Select(c => string.IsNullOrWhiteSpace(c.Title) ? c.CourseCode : c.Title)
+                                    .Where(s => !string.IsNullOrWhiteSpace(s)));
+                                <tr>
+                                    <td>
+                                        <a asp-page="/Admin/Review" asp-route-id="@prior.Id" class="fw-semibold text-decoration-none font-monospace">
+                                            @prior.Reference
+                                        </a>
+                                        @if (!string.IsNullOrWhiteSpace(prior.School))
+                                        {
+                                            <div class="small text-muted">@prior.School</div>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(courseSummary))
+                                        {
+                                            <div class="small text-muted text-truncate" style="max-width: 14rem;" title="@courseSummary">
+                                                @courseSummary
+                                            </div>
+                                        }
+                                    </td>
+                                    <td>
+                                        <div>
+                                            @(string.IsNullOrWhiteSpace(prior.AcademicTerm) ? "Unspecified" : prior.AcademicTerm)
+                                            @if (isSameTerm)
+                                            {
+                                                <span class="badge text-bg-info ms-1">Same term</span>
+                                            }
+                                        </div>
+                                        @if (prior.TermStart.HasValue && prior.TermEnd.HasValue)
+                                        {
+                                            <div class="small text-muted text-nowrap">
+                                                @prior.TermStart.Value.ToString("MMM d") &ndash; @prior.TermEnd.Value.ToString("MMM d, yyyy")
+                                            </div>
+                                        }
+                                    </td>
+                                    <td>
+                                        <span class="@prior.Status.ToBadgeClass()">@prior.Status.ToDisplayLabel()</span>
+                                    </td>
+                                    <td class="text-end text-nowrap">@prior.RequestedAmount.ToString("C")</td>
+                                    <td class="text-end text-nowrap">@prior.EligibleAmount.ToString("C")</td>
+                                    <td class="text-end text-nowrap">
+                                        @if (prior.Status == ClaimStatus.Paid)
+                                        {
+                                            <div class="fw-semibold text-success">@consumed.ToString("C")</div>
+                                            <div class="small text-muted">Paid</div>
+                                        }
+                                        else if (prior.Status == ClaimStatus.ApprovedAwaitingPayment)
+                                        {
+                                            <div class="fw-semibold text-primary">@consumed.ToString("C")</div>
+                                            <div class="small text-muted">Approved</div>
+                                        }
+                                        else if (prior.Status == ClaimStatus.Denied)
+                                        {
+                                            <span class="text-muted">$0.00</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">&mdash;</span>
+                                        }
+                                    </td>
+                                    <td class="text-end text-nowrap">
+                                        <a asp-page="/Admin/Review" asp-route-id="@prior.Id" class="btn btn-outline-secondary btn-sm">
+                                            View
+                                        </a>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+
         <section class="card portal-panel mb-4" aria-label="Claim attachments">
             <div class="card-header bg-white py-3">
                 <h2 class="h5 mb-0">Attachments</h2>
@@ -277,24 +386,53 @@
     </div>
 
     <div class="col-lg-4">
-        <section class="card portal-panel mb-4" aria-label="Allowance summary">
+        <section class="card portal-panel mb-4" aria-label="Allowance summary" data-allowance-estimate>
             <div class="card-header bg-white py-3">
                 <h2 class="h5 mb-0">Allowance Estimate</h2>
+                @if (!string.IsNullOrWhiteSpace(claim.AcademicTerm) || Model.BenefitYear.HasValue)
+                {
+                    <p class="small text-muted mb-0">
+                        @if (!string.IsNullOrWhiteSpace(claim.AcademicTerm))
+                        {
+                            <span>Term: <strong>@claim.AcademicTerm</strong></span>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(claim.AcademicTerm) && Model.BenefitYear.HasValue)
+                        {
+                            <span> &middot; </span>
+                        }
+                        @if (Model.BenefitYear.HasValue)
+                        {
+                            <span>Benefit Year: <strong>@Model.BenefitYear</strong></span>
+                        }
+                    </p>
+                }
             </div>
             <div class="card-body">
-                <div class="d-flex justify-content-between mb-2">
+                <div class="d-flex justify-content-between mb-3">
                     <span class="text-muted">Eligible Amount</span>
                     <span class="fw-semibold">@Model.Estimate.EligibleAmount.ToString("C")</span>
                 </div>
-                <div class="d-flex justify-content-between mb-2">
-                    <span class="text-muted">Term Allowance Left</span>
-                    <span>@Model.Estimate.TermAvailable.ToString("C")</span>
+                <div class="border rounded-3 p-2 bg-light-subtle mb-2" data-term-allowance>
+                    <div class="d-flex justify-content-between mb-1">
+                        <span class="text-muted small fw-semibold">Term Used</span>
+                        <span class="small">@Model.Estimate.TermUsed.ToString("C") <span class="text-muted">of @TuitionClaimStore.TermLimit.ToString("C")</span></span>
+                    </div>
+                    <div class="d-flex justify-content-between">
+                        <span class="text-muted small fw-semibold">Term Available</span>
+                        <span class="fw-semibold @(Model.Estimate.TermAvailable > 0 ? "text-primary" : "text-danger")">@Model.Estimate.TermAvailable.ToString("C")</span>
+                    </div>
                 </div>
-                <div class="d-flex justify-content-between mb-2">
-                    <span class="text-muted">Annual Allowance Left</span>
-                    <span>@Model.Estimate.AnnualAvailable.ToString("C")</span>
+                <div class="border rounded-3 p-2 bg-light-subtle mb-3" data-annual-allowance>
+                    <div class="d-flex justify-content-between mb-1">
+                        <span class="text-muted small fw-semibold">Annual Used</span>
+                        <span class="small">@Model.Estimate.AnnualUsed.ToString("C") <span class="text-muted">of @TuitionClaimStore.AnnualLimit.ToString("C")</span></span>
+                    </div>
+                    <div class="d-flex justify-content-between">
+                        <span class="text-muted small fw-semibold">Annual Available</span>
+                        <span class="fw-semibold @(Model.Estimate.AnnualAvailable > 0 ? "text-success" : "text-danger")">@Model.Estimate.AnnualAvailable.ToString("C")</span>
+                    </div>
                 </div>
-                <hr />
+                <hr class="my-2" />
                 <div class="d-flex justify-content-between">
                     <span class="fw-semibold">Estimated Approval</span>
                     <span class="fw-bold text-primary">@Model.Estimate.PotentialApproval.ToString("C")</span>

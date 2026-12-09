@@ -30,6 +30,8 @@ public class ReviewModel(TuitionClaimStore claimStore) : PageModel
 
     public TuitionClaim Claim { get; private set; } = new();
     public ApprovalEstimate Estimate { get; private set; } = new(0m, 0m, 0m, 0m, 0m, 0m);
+    public int? BenefitYear { get; private set; }
+    public IReadOnlyList<TuitionClaim> PriorClaims { get; private set; } = [];
     public IReadOnlyList<ClaimEvent> SortedHistory { get; private set; } = [];
 
     [TempData]
@@ -133,7 +135,9 @@ public class ReviewModel(TuitionClaimStore claimStore) : PageModel
         }
 
         Claim = claim;
+        BenefitYear = TuitionClaimStore.GetBenefitYear(claim);
         Estimate = await claimStore.GetApprovalEstimateAsync(Id);
+        PriorClaims = await claimStore.GetPriorClaimsForReviewAsync(Id);
         SortedHistory = claim.History.OrderByDescending(entry => entry.At).ToList();
 
         if (populateFormInputs)
