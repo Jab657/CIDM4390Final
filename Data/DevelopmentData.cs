@@ -19,6 +19,9 @@ public static class DevelopmentData
 
         await db.Database.MigrateAsync();
 
+        var admin = config.GetSection("DevelopmentUsers:Admin");
+        await AddUserIfMissingAsync(db, hasher, Required(admin, "Username"), Required(admin, "Password"), Role.Admin);
+
         var standard = config.GetSection("DevelopmentUsers:Standard");
         await AddUserIfMissingAsync(db, hasher, Required(standard, "Username"), Required(standard, "Password"), Role.Standard);
     }

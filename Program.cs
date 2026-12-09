@@ -18,6 +18,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.LoginPath = "/Account/Login";
     });
 builder.Services.AddAuthorizationBuilder()
+    .AddPolicy(Policies.Admin, policy => policy.RequireRole(nameof(Role.Admin)))
     .AddPolicy(Policies.Standard, policy => policy.RequireRole(nameof(Role.Standard)));
 
 builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
@@ -26,6 +27,7 @@ builder.Services.AddScoped<UserCredentials>();
 builder.Services.AddRazorPages(options =>
 {
     // Whole folders, so every page added to a Portal later is protected too.
+    options.Conventions.AuthorizeFolder("/Admin", Policies.Admin);
     options.Conventions.AuthorizeFolder("/User", Policies.Standard);
 });
 
