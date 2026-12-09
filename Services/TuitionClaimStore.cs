@@ -269,6 +269,13 @@ public sealed class TuitionClaimStore
                 throw new InvalidOperationException("This claim is not ready to be submitted.");
             }
 
+            // Without a hire date the 90-day rule cannot be checked. Only HR Benefits can fix that, so it is reported
+            // before anything the Employee could fix themselves.
+            if (claim.HireDate is not { } hireDate)
+            {
+                throw new InvalidOperationException("Your employee profile is incomplete — contact HR Benefits.");
+            }
+
             if (string.IsNullOrWhiteSpace(claim.School) ||
                 string.IsNullOrWhiteSpace(claim.AcademicTerm) ||
                 claim.TermStart is null ||
@@ -281,18 +288,24 @@ public sealed class TuitionClaimStore
                 throw new InvalidOperationException("Complete the school, term dates, at least one course, and work-purpose fields before submitting.");
             }
 
-            if (!claim.DocumentsOf(ClaimDocument.ProofOfPayment).Any() ||
-                !claim.DocumentsOf(ClaimDocument.CompletionRecord).Any())
+            var missingDocuments = new[]
+                {
+                    (Kind: ClaimDocument.ProofOfPayment, Name: "a Proof of payment"),
+                    (Kind: ClaimDocument.CompletionRecord, Name: "a Completion record"),
+                }
+                .Where(type => !claim.DocumentsOf(type.Kind).Any())
+                .Select(type => type.Name)
+                .ToList();
+            if (missingDocuments.Count > 0)
             {
-                throw new InvalidOperationException("Add both proof of payment and a grade or completion record before submitting.");
+                throw new InvalidOperationException($"Attach {string.Join(" and ", missingDocuments)} before submitting.");
             }
 
             if (!claim.EmployeeIsActive ||
                 !claim.EmployeeIsFullTime ||
-                claim.HireDate is not { } hireDate ||
                 claim.TermStart.Value < hireDate.AddDays(90))
             {
-                throw new InvalidOperationException("The employee must be active, full-time, and have at least 90 days of service when the term starts.");
+                throw new InvalidOperationException("Only active, full-time employees with at least 90 days of service when the term started can submit a claim.");
             }
 
             var previousStatus = claim.Status;
@@ -303,12 +316,12 @@ public sealed class TuitionClaimStore
                 var today = DateOnly.FromDateTime(now);
                 if (today < termEnd)
                 {
-                    throw new InvalidOperationException("Claims can be submitted after the academic term ends.");
+                    throw new InvalidOperationException("The term has not ended yet. You can submit this claim once the term ends.");
                 }
 
                 if (today > termEnd.AddDays(60))
                 {
-                    throw new InvalidOperationException("The initial submission window closes 60 calendar days after the term ends.");
+                    throw new InvalidOperationException("More than 60 days have passed since the term ended, so this claim can no longer be submitted.");
                 }
 
                 claim.WasSubmittedTimely = true;
@@ -335,7 +348,7 @@ public sealed class TuitionClaimStore
                     existing.MandatoryFeesPaid == course.MandatoryFeesPaid));
             if (duplicate)
             {
-                throw new InvalidOperationException("This claim includes an expense already listed on another claim for the same term.");
+                throw new InvalidOperationException("This claim includes an expense already on another of your claims for the same term.");
             }
 
             if (previousStatus == ClaimStatus.ReturnedByManager)

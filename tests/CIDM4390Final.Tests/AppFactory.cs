@@ -120,7 +120,8 @@ public class AppFactory : WebApplicationFactory<Program>
 
     /// <summary>
     /// Attaches a Proof of payment and a Completion record to a complete Draft and submits it, sending it to
-    /// manager review. Setup only, for tests that need a Claim that is no longer a Draft: Submit has no page yet.
+    /// manager review. A setup shortcut for tests that need a Claim that is no longer a Draft, whatever fields it was
+    /// saved with; Submit itself is tested through the form in <see cref="SubmitAClaimTests"/>.
     /// </summary>
     public async Task SubmitDraftAsync(string claimId)
     {

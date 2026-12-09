@@ -7,8 +7,8 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 namespace CIDM4390Final.Pages.UserPortal.Claims;
 
 /// <summary>
-/// What the new Claim form and a Draft's edit form share: the fields, the attached documents, and Save draft,
-/// which saves the fields and then attaches any uploaded files.
+/// What the new Claim form and a Draft's edit form share: the fields, the attached documents, Save draft,
+/// which saves the fields and then attaches any uploaded files, and Submit, which does the same and then submits.
 /// </summary>
 [RequestSizeLimit(MaxRequestBytes)]
 [RequestFormLimits(MultipartBodyLengthLimit = MaxRequestBytes)]
@@ -115,8 +115,44 @@ public abstract class ClaimFormPage(EmployeeDirectory employees, TuitionClaimSto
             return Page();
         }
 
-        ClaimBanner.Show(TempData, $"Draft {saved.Reference} saved.");
-        return RedirectToPage("/User/Index");
+        if (action != ClaimForm.SubmitAction)
+        {
+            ClaimBanner.Show(TempData, $"Draft {saved.Reference} saved.");
+            return RedirectToPage("/User/Index");
+        }
+
+        return await SubmitAsync(saved, employee);
+    }
+
+    /// <summary>
+    /// Submits the Draft just saved, sending it for manager review. When Submit fails the Draft and its documents
+    /// are kept, and the form is shown again for that Draft with the reasons.
+    /// </summary>
+    private async Task<IActionResult> SubmitAsync(TuitionClaim saved, Employee employee)
+    {
+        foreach (var (field, message) in Input.SubmitErrors())
+        {
+            ModelState.AddModelError($"{nameof(Input)}.{field}", message);
+        }
+
+        if (ModelState.IsValid)
+        {
+            try
+            {
+                var submitted = await claims.SubmitAsync(saved.Id, employee.Name);
+                ClaimBanner.Show(TempData, $"Claim {submitted.Reference} submitted — awaiting manager review");
+                return RedirectToPage("/User/Index");
+            }
+            catch (InvalidOperationException error)
+            {
+                // A rule about the Claim as a whole (dates, documents, eligibility): shown in the summary.
+                ModelState.AddModelError("", error.Message);
+            }
+        }
+
+        // Show the form again for this Draft, so the next post updates it rather than starting another.
+        Draft = await claims.GetClaimAsync(saved.Id);
+        return Page();
     }
 
     /// <summary>

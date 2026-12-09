@@ -1,0 +1,8 @@
+@using CIDM4390Final.Pages.UserPortal.Claims
+@* The Claim form's buttons. Save draft comes first: it is what Enter does, and it never sends the Claim for review. *@
+
+<div class="d-flex flex-wrap gap-2 pt-2">
+    <button type="submit" name="action" value="@ClaimForm.SaveAction" class="btn btn-outline-primary">Save draft</button>
+    <button type="submit" name="action" value="@ClaimForm.SubmitAction" class="btn btn-primary">Submit</button>
+    <a asp-page="/User/Index" class="btn btn-outline-secondary">Cancel</a>
+</div>

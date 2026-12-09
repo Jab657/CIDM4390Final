@@ -4,8 +4,9 @@ using Microsoft.AspNetCore.Mvc;
 namespace CIDM4390Final.Pages.UserPortal.Claims;
 
 /// <summary>
-/// The new Claim form: an Employee fills it in and saves it as a Draft. When the form is shown again after the
-/// Draft was saved (a file was refused), it carries the Draft's identifier so the next post updates that Draft.
+/// The new Claim form: an Employee fills it in and saves it as a Draft, or submits it. When the form is shown again
+/// after the Draft was saved (a file was refused, or Submit failed), it carries the Draft's identifier so the next
+/// post updates that Draft.
 /// </summary>
 public class NewModel(EmployeeDirectory employees, TuitionClaimStore claims) : ClaimFormPage(employees, claims)
 {

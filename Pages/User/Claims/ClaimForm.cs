@@ -62,6 +62,12 @@ public sealed class ClaimForm
 
     private const string RemoveDocumentPrefix = "remove-document-";
 
+    /// <summary>The value of the Save draft button.</summary>
+    public const string SaveAction = "save";
+
+    /// <summary>The value of the Submit button: save the Draft as Save draft does, then Submit it.</summary>
+    public const string SubmitAction = "submit";
+
     /// <summary>Whether there is room for another course row.</summary>
     public bool CanAddCourse => Courses.Count < MaxCourses;
 
@@ -103,6 +109,36 @@ public sealed class ClaimForm
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// The fields Submit needs that are missing or not filled in enough, each with why, keyed by the field's name
+    /// within the form (such as <c>Courses[0].CourseName</c>). Save draft does not check these. Blank course rows are
+    /// ignored, but a Claim must list at least one course, so with none the first row is asked for.
+    /// </summary>
+    public IEnumerable<(string Field, string Message)> SubmitErrors()
+    {
+        if (string.IsNullOrWhiteSpace(Institution)) yield return (nameof(Institution), "Enter the institution.");
+        if (string.IsNullOrWhiteSpace(TermName)) yield return (nameof(TermName), "Enter the term name.");
+        if (TermStart is null) yield return (nameof(TermStart), "Enter the term start date.");
+        if (TermEnd is null) yield return (nameof(TermEnd), "Enter the term end date.");
+        if (string.IsNullOrWhiteSpace(WorkPurpose)) yield return (nameof(WorkPurpose), "Explain how the coursework relates to your job.");
+
+        var listed = Courses.Index().Where(row => !row.Item.IsBlank).ToList();
+        // With no course listed, ask for one on the first row, as if it were filled in but empty.
+        var toCheck = listed.Count > 0 ? listed : [(0, new CourseForm())];
+        foreach (var (index, course) in toCheck)
+        {
+            var row = $"{nameof(Courses)}[{index}]";
+            if (string.IsNullOrWhiteSpace(course.CourseName))
+            {
+                yield return ($"{row}.{nameof(CourseForm.CourseName)}", "Enter the course name.");
+            }
+            if (course.TuitionPaid is not > 0)
+            {
+                yield return ($"{row}.{nameof(CourseForm.TuitionPaid)}", "Tuition paid must be more than zero.");
+            }
+        }
     }
 
     /// <summary>The form filled in with a saved Claim's values, with one blank course row if it has no courses.</summary>
