@@ -28,6 +28,8 @@ public class LoginModel(UserCredentials credentials) : PageModel
         var portal = PortalSelection.PortalFor(user?.Role);
         if (user is null || portal is null)
         {
+            // Interim: ticket 04 adds the dummy-hash timing check and logging for bad credentials,
+            // and ticket 05 gives a User with no Role their own message. Neither gets a cookie.
             ErrorMessage = "Invalid username or password.";
             return Page();
         }

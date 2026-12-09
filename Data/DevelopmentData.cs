@@ -6,7 +6,7 @@ namespace CIDM4390Final.Data;
 
 /// <summary>
 /// Prepares the database when the app starts in Development: applies migrations, then adds
-/// the test accounts listed under <c>DevelopmentUsers</c> in configuration if they are missing.
+/// the test Users listed under <c>DevelopmentUsers</c> in configuration if they are missing.
 /// </summary>
 public static class DevelopmentData
 {
@@ -19,16 +19,17 @@ public static class DevelopmentData
 
         await db.Database.MigrateAsync();
 
-        await AddIfMissingAsync(db, hasher, config.GetSection("DevelopmentUsers:Standard"), Role.Standard);
-        await db.SaveChangesAsync();
+        var standard = config.GetSection("DevelopmentUsers:Standard");
+        await AddUserIfMissingAsync(db, hasher, Required(standard, "Username"), Required(standard, "Password"), Role.Standard);
     }
 
-    private static async Task AddIfMissingAsync(
-        AppDbContext db, IPasswordHasher<User> hasher, IConfigurationSection account, Role? role)
+    /// <summary>
+    /// Adds a User with this password, hashed the way sign-in checks it, unless a User with
+    /// the same username (in any letter case) already exists.
+    /// </summary>
+    public static async Task AddUserIfMissingAsync(
+        AppDbContext db, IPasswordHasher<User> hasher, string username, string password, Role? role)
     {
-        var username = Required(account, "Username");
-        var password = Required(account, "Password");
-
         var normalized = User.NormalizeUsername(username);
         if (await db.Users.AnyAsync(u => u.NormalizedUsername == normalized))
         {
@@ -38,11 +39,12 @@ public static class DevelopmentData
         var user = new User(username, role);
         user.PasswordHash = hasher.HashPassword(user, password);
         db.Users.Add(user);
+        await db.SaveChangesAsync();
     }
 
-    private static string Required(IConfigurationSection account, string key) =>
-        account[key] is { Length: > 0 } value
+    private static string Required(IConfigurationSection testUser, string key) =>
+        testUser[key] is { Length: > 0 } value
             ? value
             : throw new InvalidOperationException(
-                $"Development configuration is missing '{account.Path}:{key}', needed to add the test account.");
+                $"Development configuration is missing '{testUser.Path}:{key}', needed to add the test User.");
 }

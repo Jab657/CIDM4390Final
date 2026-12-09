@@ -20,7 +20,7 @@ public class StandardSignInTests(AppFactory factory) : IClassFixture<AppFactory>
     }
 
     [Fact]
-    public async Task The_Development_Standard_test_account_is_added_at_startup_and_can_sign_in()
+    public async Task The_Development_Standard_test_User_is_added_at_startup_and_can_sign_in()
     {
         var config = factory.Services.GetRequiredService<IConfiguration>();
         var username = config["DevelopmentUsers:Standard:Username"];

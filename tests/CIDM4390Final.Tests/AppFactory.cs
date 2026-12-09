@@ -3,7 +3,6 @@ using CIDM4390Final.Domain;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace CIDM4390Final.Tests;
@@ -48,17 +47,7 @@ public class AppFactory : WebApplicationFactory<Program>
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>();
-
-        var normalized = User.NormalizeUsername(username);
-        if (await db.Users.AnyAsync(u => u.NormalizedUsername == normalized))
-        {
-            return;
-        }
-
-        var user = new User(username, role);
-        user.PasswordHash = hasher.HashPassword(user, password);
-        db.Users.Add(user);
-        await db.SaveChangesAsync();
+        await DevelopmentData.AddUserIfMissingAsync(db, hasher, username, password, role);
     }
 
     protected override void Dispose(bool disposing)
